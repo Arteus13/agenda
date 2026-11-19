@@ -14,10 +14,11 @@ yarn-debug.log*
 yarn-error.log*
 *.log
 
-# Environment variables
+# Environment & Local configuration
 .env
 .env.local
 .env.*.local
+backend-php/api/config.php
 
 # Python caches and virtual environments
 __pycache__/

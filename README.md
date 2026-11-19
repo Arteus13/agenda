@@ -10,7 +10,7 @@ Application complète de gestion d'agenda et de planning synchronisée entre un 
 agenda/
 ├── backend-php/          # API REST PHP & scripts SQL
 │   ├── api/
-│   │   ├── config.php    # Configuration locale & token secret
+│   │   ├── config.example.php # Modèle de configuration (à dupliquer en config.php)
 │   │   └── index.php     # Points d'accès API (GET, POST, PATCH, DELETE)
 │   ├── database.sql      # Schéma de la base de données MySQL
 │   └── .htaccess         # Configuration Apache & CORS
@@ -33,10 +33,10 @@ agenda/
 3. Copiez `backend-php/api/config.example.php` vers `backend-php/api/config.php` et adaptez vos identifiants si besoin :
    ```php
    define('DB_HOST', 'localhost');
-   define('DB_NAME', 'mon_agenda');
-   define('DB_USER', 'root');
-   define('DB_PASS', 'root');
-   define('API_TOKEN', 'ethan');
+   define('DB_NAME', 'nom_de_votre_base');
+   define('DB_USER', 'utilisateur_mysql');
+   define('DB_PASS', 'mot_de_passe_mysql');
+   define('API_TOKEN', 'votre_token_secret');
    ```
 
 ### 2. Desktop Overlay (Python)
