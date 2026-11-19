@@ -1,0 +1,15 @@
+{
+    "name": "Mon Agenda Zéro Friction",
+    "short_name": "Agenda",
+    "start_url": "/agenda/",
+    "display": "standalone",
+    "background_color": "#0f172a",
+    "theme_color": "#3b82f6",
+    "icons": [
+        {
+            "src": "https://cdn-icons-png.flaticon.com/512/2693/2693507.png",
+            "sizes": "512x512",
+            "type": "image/png"
+        }
+    ]
+}

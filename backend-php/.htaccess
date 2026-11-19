@@ -1,0 +1,14 @@
+RewriteEngine On
+
+# Transmettre l'en-tête Authorization à PHP sur hébergement mutualisé
+RewriteCond %{HTTP:Authorization} .
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+# Laisser passer les requêtes vers /api/ et les fichiers statiques réels
+RewriteCond %{REQUEST_URI} ^/agenda/api/ [OR]
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+
+# Renvoyer tout le reste vers l'application React
+RewriteRule ^ index.html [L]
