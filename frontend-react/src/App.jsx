@@ -1,11 +1,62 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import './App.css';
+import focusIcon from './assets/focus_icon.ico';
 
-// En local (npm run dev), pointe vers ton serveur PHP local.
-// En production (npm run build), pointe automatiquement vers ton hébergement.
+const isLocalEnv = import.meta.env.DEV || window.location.protocol === 'file:';
 const API_URL = import.meta.env.DEV
   ? 'http://localhost/agenda/backend-php/api/index.php'
-  : '/agenda/api/index.php';
+  : 'https://sioslam.com/27_PHILI/agenda/backend-php/api/index.php';
+
+const JOURS_COURTS = ['LUN', 'MAR', 'MER', 'JEU', 'VEN', 'SAM', 'DIM'];
+const JOURS_LONGS = ['LUNDI', 'MARDI', 'MERCREDI', 'JEUDI', 'VENDREDI', 'SAMEDI', 'DIMANCHE'];
+const MOIS_LONGS = [
+  'JANVIER', 'FÉVRIER', 'MARS', 'AVRIL', 'MAI', 'JUIN',
+  'JUILLET', 'AOÛT', 'SEPTEMBRE', 'OCTOBRE', 'NOVEMBRE', 'DÉCEMBRE'
+];
+const TIME_SLOTS = [];
+for (let h = 0; h < 24; h++) {
+  const hh = String(h).padStart(2, '0');
+  TIME_SLOTS.push(`${hh}:00`);
+  TIME_SLOTS.push(`${hh}:15`);
+  TIME_SLOTS.push(`${hh}:30`);
+  TIME_SLOTS.push(`${hh}:45`);
+}
+function toIsoDate(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function parseIsoDate(str) {
+  const [y, m, d] = str.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+// Compare deux listes de tâches pour éviter tout re-render si aucune modification
+function areTasksEqual(listA, listB) {
+  if (listA === listB) return true;
+  if (!Array.isArray(listA) || !Array.isArray(listB)) return false;
+  if (listA.length !== listB.length) return false;
+  const mapA = new Map();
+  for (const a of listA) {
+    mapA.set(Number(a.id), a);
+  }
+  for (const b of listB) {
+    const a = mapA.get(Number(b.id));
+    if (!a) return false;
+    if (
+      Number(a.is_done) !== Number(b.is_done) ||
+      a.title !== b.title ||
+      a.start_time !== b.start_time ||
+      (a.due_date || a.scheduled_date) !== (b.due_date || b.scheduled_date) ||
+      a.priority !== b.priority
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
 
 export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem('agenda_token') || '');
@@ -13,33 +64,125 @@ export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(() => !!localStorage.getItem('agenda_token'));
   const [error, setError] = useState('');
 
+  // États Electron
+  const isElectron = !!window.electronAPI?.isElectron;
+  const [isPinned, setIsPinned] = useState(true);
+
+  // États Calendrier & Tâches
+  const [todayStr, setTodayStr] = useState(() => toIsoDate(new Date()));
+  const [selectedDate, setSelectedDate] = useState(() => toIsoDate(new Date()));
+  const [viewYear, setViewYear] = useState(() => new Date().getFullYear());
+  const [viewMonth, setViewMonth] = useState(() => new Date().getMonth());
+  const [calendarOpen, setCalendarOpen] = useState(true);
+
+  // Fonction de réinitialisation vers la date du jour actuelle
+  const resetToToday = (dateObj = new Date()) => {
+    const todayIso = toIsoDate(dateObj);
+    setTodayStr(todayIso);
+    setSelectedDate(todayIso);
+    setViewYear(dateObj.getFullYear());
+    setViewMonth(dateObj.getMonth());
+  };
+
   const [tasks, setTasks] = useState([]);
-  const [filter, setFilter] = useState('today'); // 'today' | 'week' | 'all'
   const [loading, setLoading] = useState(false);
 
-  // États du formulaire d'ajout rapide
+  // Protection contre les retours réseau en retard (évite réapparition ou désactivation de case)
+  const pendingDeletesRef = useRef(new Map()); // id -> expireTimestamp
+  const pendingTogglesRef = useRef(new Map()); // id -> { is_done, expireTimestamp }
+  const isInitialLoadRef = useRef(true);
+
+  // Formulaire d'ajout rapide
   const [title, setTitle] = useState('');
-  const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [startTime, setStartTime] = useState('');
-  const [endTime, setEndTime] = useState('');
   const [priority, setPriority] = useState('normal');
 
   const inputRef = useRef(null);
 
   useEffect(() => {
-    if (isAuthenticated) {
-      fetchTasks();
-      setTimeout(() => inputRef.current?.focus(), 100);
-    }
-  }, [isAuthenticated]);
+    if (!isAuthenticated) return;
+
+    // 1. Chargement initial
+    fetchTasks();
+    setTimeout(() => inputRef.current?.focus(), 100);
+
+    // 2. Écoute directe du raccourci overlay Electron (AltGr + =)
+    const unsubscribeShown = window.electronAPI?.onWindowShown?.(() => {
+      resetToToday();
+      fetchTasks(undefined, true);
+      setTimeout(() => inputRef.current?.focus(), 50);
+    });
+
+    // 3. Rafraîchit dès qu'on affiche l'overlay ou revient sur l'onglet
+    const handleFocus = () => {
+      const now = new Date();
+      const currentIso = toIsoDate(now);
+      setTodayStr((prevToday) => {
+        if (prevToday !== currentIso) {
+          setSelectedDate((prevSelected) => (prevSelected === prevToday ? currentIso : prevSelected));
+          setViewYear(now.getFullYear());
+          setViewMonth(now.getMonth());
+          return currentIso;
+        }
+        return prevToday;
+      });
+      fetchTasks(undefined, true);
+    };
+
+    const handleVisibility = () => {
+      if (!document.hidden) {
+        handleFocus();
+      }
+    };
+
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    // 4. Synchronisation silencieuse et détection automatique du passage à minuit (2.5s)
+    const interval = setInterval(() => {
+      const now = new Date();
+      const currentIso = toIsoDate(now);
+      setTodayStr((prevToday) => {
+        if (prevToday !== currentIso) {
+          setSelectedDate((prevSelected) => (prevSelected === prevToday ? currentIso : prevSelected));
+          setViewYear(now.getFullYear());
+          setViewMonth(now.getMonth());
+          return currentIso;
+        }
+        return prevToday;
+      });
+
+      fetchTasks(undefined, true);
+    }, 2500);
+
+    return () => {
+      if (unsubscribeShown) unsubscribeShown();
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      clearInterval(interval);
+    };
+  }, [isAuthenticated, token]);
+
+  const handleTogglePin = async () => {
+    if (!window.electronAPI?.togglePin) return;
+    const next = await window.electronAPI.togglePin();
+    setIsPinned(next);
+  };
+
+  const handleHideWindow = () => {
+    window.electronAPI?.hideWindow?.();
+  };
 
   const handleLogin = (e) => {
     e.preventDefault();
-    if (!pinInput.trim()) return;
-    localStorage.setItem('agenda_token', pinInput.trim());
-    setToken(pinInput.trim());
+    const cleanPin = pinInput.trim();
+    if (!cleanPin) return;
+    localStorage.setItem('agenda_token', cleanPin);
+    setToken(cleanPin);
     setIsAuthenticated(true);
     setError('');
+    resetToToday();
+    fetchTasks(cleanPin);
   };
 
   const handleLogout = () => {
@@ -49,214 +192,509 @@ export default function App() {
     setPinInput('');
   };
 
-  // --- APPELS VERS L'API PHP ---
-  const fetchTasks = async () => {
-    setLoading(true);
-    setError('');
+  // --- API PHP AVEC ANTI-CACHE & SYNCHRONISATION INVISIBLE ---
+  const fetchTasks = async (overrideToken, silent = false) => {
+    // Affiche le statut chargement UNIQUEMENT au premier lancement si aucune tâche n'est encore affichée
+    if (!silent && isInitialLoadRef.current && tasks.length === 0) {
+      setLoading(true);
+    }
+    const tokenToUse = overrideToken ?? token ?? '';
+    if (!tokenToUse) {
+      setLoading(false);
+      return;
+    }
+
     try {
-      const res = await fetch(API_URL, {
-        headers: { Authorization: `Bearer ${token}` },
+      // Anti-cache LiteSpeed / Navigateur : timestamp dynamique + no-store
+      const sep = API_URL.includes('?') ? '&' : '?';
+      const fetchUrl = `${API_URL}${sep}_t=${Date.now()}`;
+
+      const res = await fetch(fetchUrl, {
+        headers: {
+          Authorization: `Bearer ${tokenToUse}`,
+          'X-API-Token': tokenToUse,
+          'Cache-Control': 'no-cache, no-store, must-revalidate',
+          Pragma: 'no-cache',
+        },
+        cache: 'no-store',
       });
+
       if (res.status === 401) {
-        setError('Code secret incorrect (vérifie config.php).');
+        setError('MOT DE PASSE INVALIDE');
         handleLogout();
         return;
       }
-      const data = await res.json();
-      setTasks(Array.isArray(data) ? data : []);
+
+      if (!res.ok) {
+        return;
+      }
+
+      const serverData = await res.json();
+      if (!Array.isArray(serverData)) return;
+
+      const now = Date.now();
+
+      // Nettoyage des expirations des actions optimistes
+      for (const [id, exp] of pendingDeletesRef.current.entries()) {
+        if (now > exp) pendingDeletesRef.current.delete(id);
+      }
+      for (const [id, val] of pendingTogglesRef.current.entries()) {
+        if (now > val.expireTimestamp) pendingTogglesRef.current.delete(id);
+      }
+
+      // Réconciliation des données reçues avec les actions locales en cours
+      const reconciled = [];
+      for (const item of serverData) {
+        const itemId = Number(item.id);
+
+        // Si la tâche a été supprimée localement il y a moins de 5 secondes, on ne la laisse PAS réapparaître
+        if (pendingDeletesRef.current.has(itemId)) {
+          continue;
+        }
+
+        const task = { ...item };
+
+        // Si la tâche a été cochée/décochée récemment, on préserve l'état de l'utilisateur
+        if (pendingTogglesRef.current.has(itemId)) {
+          const pending = pendingTogglesRef.current.get(itemId);
+          if (Number(task.is_done) === Number(pending.is_done)) {
+            pendingTogglesRef.current.delete(itemId);
+          } else {
+            task.is_done = pending.is_done;
+          }
+        }
+
+        reconciled.push(task);
+      }
+
+      // Met à jour l'état UNIQUEMENT si les données ont réellement changé (invisibilité totale)
+      setTasks((prev) => {
+        if (areTasksEqual(prev, reconciled)) {
+          return prev;
+        }
+        return reconciled;
+      });
+
+      setError('');
     } catch {
-      setError('Impossible de joindre l’API PHP. Vérifie que ton serveur local tourne.');
+      if (!silent && isInitialLoadRef.current) {
+        setError('API INJOIGNABLE (VÉRIFIE TA CONNEXION)');
+      }
     } finally {
+      isInitialLoadRef.current = false;
       setLoading(false);
     }
   };
 
   const addTask = async (e) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    const cleanTitle = title.trim();
+    if (!cleanTitle) return;
 
     const payload = {
-      title: title.trim(),
-      scheduled_date: date || null,
-      start_time: startTime || null,
-      end_time: endTime || null,
+      title: cleanTitle,
+      due_date: selectedDate,
+      scheduled_date: selectedDate,
+      start_time: startTime.trim() || null,
       priority,
     };
 
+    setTitle('');
+    setStartTime('');
+    inputRef.current?.focus();
+
     try {
-      const res = await fetch(API_URL, {
+      const sep = API_URL.includes('?') ? '&' : '?';
+      const res = await fetch(`${API_URL}${sep}_t=${Date.now()}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
+          'X-API-Token': token,
+          'Cache-Control': 'no-cache, no-store, must-revalidate',
         },
+        cache: 'no-store',
         body: JSON.stringify(payload),
       });
 
       if (res.ok) {
         const created = await res.json();
-        setTasks((prev) => [created, ...prev]);
-        setTitle('');
-        setStartTime('');
-        setEndTime('');
-        setPriority('normal');
-        inputRef.current?.focus();
+        setTasks((prev) => {
+          if (prev.some((t) => t.id === created.id)) return prev;
+          return [...prev, created];
+        });
+        setTimeout(() => fetchTasks(undefined, true), 200);
+      } else {
+        setError(`ERREUR API (${res.status})`);
       }
     } catch {
-      setError("Erreur lors de l'ajout de la tâche.");
+      setError("ÉCHEC DE L'ENVOI VERS L'API");
     }
   };
 
   const toggleDone = async (task) => {
+    const taskId = Number(task.id);
     const nextState = Number(task.is_done) ? 0 : 1;
+
+    // 1. Verrouille l'état cliqué pendant 5 secondes pour empêcher toute désactivation intempestive
+    pendingTogglesRef.current.set(taskId, {
+      is_done: nextState,
+      expireTimestamp: Date.now() + 5000,
+    });
+
+    // 2. Mise à jour immédiate et sans lag dans l'interface
     setTasks((prev) =>
-      prev.map((t) => (t.id === task.id ? { ...t, is_done: nextState } : t))
+      prev.map((t) => (Number(t.id) === taskId ? { ...t, is_done: nextState } : t))
     );
 
-    await fetch(`${API_URL}?id=${task.id}`, {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ is_done: nextState }),
-    });
+    // 3. Envoi asynchrone à l'API avec anti-cache
+    try {
+      const sep = API_URL.includes('?') ? '&' : '?';
+      await fetch(`${API_URL}${sep}id=${taskId}&_t=${Date.now()}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+          'X-API-Token': token,
+          'Cache-Control': 'no-cache, no-store, must-revalidate',
+        },
+        cache: 'no-store',
+        body: JSON.stringify({ id: taskId, is_done: nextState }),
+      });
+      setTimeout(() => fetchTasks(undefined, true), 300);
+    } catch (err) {
+      console.error('Erreur toggleDone:', err);
+    }
   };
 
   const deleteTask = async (id) => {
-    setTasks((prev) => prev.filter((t) => t.id !== id));
+    const taskId = Number(id);
 
-    await fetch(`${API_URL}?id=${id}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    // 1. Verrouille la suppression pendant 5 secondes pour empêcher toute réapparition
+    pendingDeletesRef.current.set(taskId, Date.now() + 5000);
+
+    // 2. Disparition immédiate et fluide de l'écran
+    setTasks((prev) => prev.filter((t) => Number(t.id) !== taskId));
+
+    // 3. Envoi asynchrone de suppression à l'API avec anti-cache
+    try {
+      const sep = API_URL.includes('?') ? '&' : '?';
+      await fetch(`${API_URL}${sep}id=${taskId}&_t=${Date.now()}`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+          'X-API-Token': token,
+          'Cache-Control': 'no-cache, no-store, must-revalidate',
+        },
+        cache: 'no-store',
+        body: JSON.stringify({ id: taskId }),
+      });
+      setTimeout(() => fetchTasks(undefined, true), 300);
+    } catch (err) {
+      console.error('Erreur deleteTask:', err);
+    }
   };
 
-  // --- FILTRES ---
-  const todayStr = new Date().toISOString().split('T')[0];
-  const nextWeekStr = new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0];
+  // --- LOGIQUE CALENDRIER ---
+  const prevMonth = () => {
+    if (viewMonth === 0) {
+      setViewMonth(11);
+      setViewYear((y) => y - 1);
+    } else {
+      setViewMonth((m) => m - 1);
+    }
+  };
 
-  const filteredTasks = tasks.filter((t) => {
-    if (filter === 'today') return !t.scheduled_date || t.scheduled_date <= todayStr;
-    if (filter === 'week') return !t.scheduled_date || t.scheduled_date <= nextWeekStr;
-    return true;
-  });
+  const nextMonth = () => {
+    if (viewMonth === 11) {
+      setViewMonth(0);
+      setViewYear((y) => y + 1);
+    } else {
+      setViewMonth((m) => m + 1);
+    }
+  };
+
+  const goToday = () => {
+    resetToToday();
+    inputRef.current?.focus();
+  };
+
+  const selectDay = (iso, monthIndex, yearVal) => {
+    setSelectedDate(iso);
+    setViewMonth(monthIndex);
+    setViewYear(yearVal);
+    inputRef.current?.focus();
+  };
+
+  // Compteur d'événements par date
+  const countsByDate = useMemo(() => {
+    const map = {};
+    for (const t of tasks) {
+      const d = t.due_date || t.scheduled_date;
+      if (d) map[d] = (map[d] || 0) + 1;
+    }
+    return map;
+  }, [tasks]);
+
+  // Grille 6x7 (42 jours) alignée sur Lundi
+  const calendarCells = useMemo(() => {
+    const firstOfMonth = new Date(viewYear, viewMonth, 1);
+    const startOffset = (firstOfMonth.getDay() + 6) % 7; // Lundi = 0
+    const startDate = new Date(viewYear, viewMonth, 1 - startOffset);
+
+    const cells = [];
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate() + i);
+      cells.push({
+        iso: toIsoDate(d),
+        day: d.getDate(),
+        month: d.getMonth(),
+        year: d.getFullYear(),
+        inMonth: d.getMonth() === viewMonth,
+      });
+    }
+    return cells;
+  }, [viewYear, viewMonth]);
+
+  // Tâches du jour sélectionné triées chronologiquement (de la plus tôt à la plus tard)
+  const dayTasks = useMemo(() => {
+    return tasks
+      .filter((t) => (t.due_date || t.scheduled_date || todayStr) === selectedDate)
+      .sort((a, b) => {
+        const timeA = a.start_time ? a.start_time.slice(0, 5) : null;
+        const timeB = b.start_time ? b.start_time.slice(0, 5) : null;
+
+        // Les tâches avec heure précise passent en premier, classées du matin au soir
+        if (timeA && !timeB) return -1;
+        if (!timeA && timeB) return 1;
+
+        if (timeA && timeB) {
+          const comp = timeA.localeCompare(timeB);
+          if (comp !== 0) return comp;
+        }
+
+        // Si même horaire ou pas d'horaire, tri par identifiant croissant (ordre de création)
+        return (a.id || 0) - (b.id || 0);
+      });
+  }, [tasks, selectedDate, todayStr]);
+
+  const selDateObj = useMemo(() => parseIsoDate(selectedDate), [selectedDate]);
+  const selWeekdayIdx = (selDateObj.getDay() + 6) % 7;
 
   // --- ÉCRAN DE CONNEXION ---
   if (!isAuthenticated) {
     return (
-      <div className="auth-container">
-        <form className="auth-card" onSubmit={handleLogin}>
-          <h1>Accès Agenda</h1>
-          <p>Entre le code secret défini dans <code>config.php</code></p>
-          {error && <div className="error-banner">{error}</div>}
+      <div className="br-auth">
+        <form className="br-auth-card" onSubmit={handleLogin}>
+          <div className="br-auth-header">
+            <img src={focusIcon} alt="Logo" className="br-auth-logo" />
+            <span className="br-auth-title">Calendrier</span>
+          </div>
+          <h2>ACCÈS AGENDA // BLUE RISING</h2>
+          {error && <div className="br-error">{error}</div>}
           <input
             type="password"
-            placeholder="Mot de passe"
+            placeholder="CODE SECRET..."
             value={pinInput}
             onChange={(e) => setPinInput(e.target.value)}
             autoFocus
           />
-          <button type="submit">Déverrouiller</button>
+          <button type="submit">DÉVERROUILLER</button>
         </form>
       </div>
     );
   }
 
-  // --- INTERFACE PRINCIPALE ---
+  // --- OVERLAY PRINCIPAL ---
   return (
-    <div className="app-container">
-      <header className="topbar">
-        <div>
-          <h1>Focus</h1>
-          {import.meta.env.DEV && <span className="badge-dev">API MAMP Locale</span>}
+    <div className="br-overlay">
+      {/* 1. BARRE SUPÉRIEURE DÉPLAÇABLE */}
+      <header className="br-topbar app-drag">
+        <div className="br-brand app-drag">
+          <img
+            src={focusIcon}
+            alt="Logo"
+            className="br-logo"
+          />
+          <span className="br-app-name">Calendrier</span>
         </div>
-        <button className="btn-lock" onClick={handleLogout} title="Verrouiller">
-        </button>
+        <div className="br-nav app-no-drag">
+          <button type="button" className="br-icon-btn" onClick={prevMonth}>◀</button>
+          <span className="br-month-title">{MOIS_LONGS[viewMonth]} {viewYear}</span>
+          <button type="button" className="br-icon-btn" onClick={nextMonth}>▶</button>
+          <button type="button" className="br-btn-dark" onClick={goToday}>AUJOURD'HUI</button>
+        </div>
+
+        <div className="br-actions app-no-drag">
+          <button
+            type="button"
+            className="br-btn-dark"
+            onClick={() => setCalendarOpen((v) => !v)}
+          >
+            {calendarOpen ? 'MASQUER MOIS' : 'AFFICHER MOIS'}
+          </button>
+
+          {isElectron && (
+            <button
+              type="button"
+              className={isPinned ? 'br-btn-canard' : 'br-btn-dark'}
+              onClick={handleTogglePin}
+            >
+              {isPinned ? 'ÉPINGLÉ' : 'LIBRE'}
+            </button>
+          )}
+
+          <button type="button" className="br-btn-dark" onClick={handleLogout} title="Changer le token">
+            Déconnexion
+          </button>
+
+          {isElectron && (
+            <button type="button" className="br-btn-close" onClick={handleHideWindow} title="Masquer (AltGr + =)">
+              ✕
+            </button>
+          )}
+        </div>
       </header>
 
-      {error && <div className="error-banner" style={{ marginBottom: '1rem' }}>{error}</div>}
+      {/* 2. GRILLE DU CALENDRIER MENSUEL */}
+      {calendarOpen && (
+        <section className="br-calendar">
+          <div className="br-cal-weekdays">
+            {JOURS_COURTS.map((j) => (
+              <div key={j} className="br-cal-weekday">{j}</div>
+            ))}
+          </div>
+          <div className="br-cal-grid">
+            {calendarCells.map((cell) => {
+              const count = countsByDate[cell.iso] || 0;
+              const isSelected = cell.iso === selectedDate;
+              const isToday = cell.iso === todayStr;
+              let cls = 'br-cal-cell';
+              if (isSelected) cls += ' selected';
+              else if (isToday) cls += ' today';
+              else if (!cell.inMonth) cls += ' outside';
+              else if (count > 0) cls += ' has-tasks';
 
-      <form className="quick-add" onSubmit={addTask}>
+              return (
+                <button
+                  key={cell.iso}
+                  type="button"
+                  className={cls}
+                  onClick={() => selectDay(cell.iso, cell.month, cell.year)}
+                >
+                  {String(cell.day).padStart(2, '0')}
+                  {count > 0 ? ` • ${count}` : ''}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* 3. BARRE D'AJOUT RAPIDE */}
+      <form className="br-input-row" onSubmit={addTask}>
+        <div className="br-selected-badge">
+          {JOURS_COURTS[selWeekdayIdx]} {String(selDateObj.getDate()).padStart(2, '0')}/{String(selDateObj.getMonth() + 1).padStart(2, '0')}/{String(selDateObj.getFullYear()).slice(2)}
+        </div>
+
         <input
           ref={inputRef}
           type="text"
-          className="input-title"
-          placeholder="Nouvelle tâche ou créneau... (Entrée pour valider)"
+          className="br-input-title"
+          placeholder="AJOUTER UN ÉVÉNEMENT À CETTE DATE..."
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          required
         />
-        <div className="quick-options">
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-          <input
-            type="time"
-            value={startTime}
-            onChange={(e) => setStartTime(e.target.value)}
-            title="Heure de début"
-          />
-          <input
-            type="time"
-            value={endTime}
-            onChange={(e) => setEndTime(e.target.value)}
-            title="Heure de fin"
-          />
-          <select value={priority} onChange={(e) => setPriority(e.target.value)}>
-            <option value="normal">Normale</option>
-            <option value="high">Urgente</option>
-            <option value="low">Basse</option>
-          </select>
-          <button type="submit" className="btn-add">+ Ajouter</button>
-        </div>
+
+        <select
+          className="br-select-time"
+          value={startTime}
+          onChange={(e) => setStartTime(e.target.value)}
+          title="Sélectionner un horaire"
+        >
+          <option value="">HORAIRE (OPTIONNEL)</option>
+          {TIME_SLOTS.map((slot) => (
+            <option key={slot} value={slot}>
+              {slot}
+            </option>
+          ))}
+        </select>
+
+        <select
+          className="br-select-prio"
+          value={priority}
+          onChange={(e) => setPriority(e.target.value)}
+        >
+          <option value="normal">NORMALE</option>
+          <option value="high">URGENTE</option>
+          <option value="low">CHILL</option>
+        </select>
+
+        <button type="submit" className="br-btn-canard br-btn-submit">+</button>
       </form>
 
-      <div className="tabs">
-        <button className={filter === 'today' ? 'active' : ''} onClick={() => setFilter('today')}>
-          Aujourd'hui
-        </button>
-        <button className={filter === 'week' ? 'active' : ''} onClick={() => setFilter('week')}>
-          7 jours
-        </button>
-        <button className={filter === 'all' ? 'active' : ''} onClick={() => setFilter('all')}>
-          Tout ({tasks.length})
-        </button>
-      </div>
+      {error && <div className="br-error-bar">{error}</div>}
 
-      {loading ? (
-        <p className="empty">Chargement...</p>
-      ) : filteredTasks.length === 0 ? (
-        <p className="empty">Rien de prévu ici. Ajoute une tâche ci-dessus !</p>
-      ) : (
-        <ul className="task-list">
-          {filteredTasks.map((task) => (
-            <li
-              key={task.id}
-              className={`task-item priority-${task.priority} ${Number(task.is_done) ? 'done' : ''}`}
-            >
-              <input
-                type="checkbox"
-                checked={!!Number(task.is_done)}
-                onChange={() => toggleDone(task)}
-              />
-              <div className="task-content" onClick={() => toggleDone(task)}>
-                <span className="task-title">{task.title}</span>
-                <div className="task-meta">
-                  {task.scheduled_date && <span>{task.scheduled_date}</span>}
-                  {task.start_time && (
-                    <span>
-                      {task.start_time.slice(0, 5)}
-                      {task.end_time ? ` - ${task.end_time.slice(0, 5)}` : ''}
-                    </span>
-                  )}
+      {/* 4. LISTE DES ÉVÉNEMENTS DU JOUR SÉLECTIONNÉ */}
+      <main className="br-list-area">
+        <div className="br-day-banner">
+          {JOURS_LONGS[selWeekdayIdx]} {String(selDateObj.getDate()).padStart(2, '0')} {MOIS_LONGS[selDateObj.getMonth()]} {selDateObj.getFullYear()}
+          {selectedDate === todayStr ? "  •  AUJOURD'HUI" : ''}
+          {`   (${dayTasks.length})`}
+        </div>
+
+        {loading && tasks.length === 0 ? (
+          <div className="br-empty">CHARGEMENT DU PLANNING...</div>
+        ) : dayTasks.length === 0 ? (
+          <div className="br-empty">AUCUN ÉVÉNEMENT PLANIFIÉ POUR CE JOUR</div>
+        ) : (
+          <div className="br-task-list">
+            {dayTasks.map((task) => {
+              const done = !!Number(task.is_done);
+              const formattedTime = task.start_time ? task.start_time.slice(0, 5) : null;
+              return (
+                <div key={task.id} className={`br-task-row prio-${task.priority || 'normal'} ${done ? 'done' : ''}`}>
+                  <div className="br-prio-bar" />
+                  <label className="br-task-label">
+                    <input
+                      type="checkbox"
+                      checked={done}
+                      onChange={() => toggleDone(task)}
+                    />
+                    <div className="br-task-info">
+                      {formattedTime ? (
+                        <span className="br-time-badge" title={`Horaire : ${formattedTime}`}>
+                          <svg className="br-time-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                            <circle cx="12" cy="12" r="10" />
+                            <polyline points="12 6 12 12 16 14" />
+                          </svg>
+                          {formattedTime}
+                        </span>
+                      ) : (
+                        <span className="br-time-badge br-time-allday" title="Événement sur toute la journée">
+                          Journée
+                        </span>
+                      )}
+                      <span className="br-task-text">
+                        {task.title}
+                      </span>
+                    </div>
+                  </label>
+                  <button
+                    type="button"
+                    className="br-del-btn"
+                    onClick={() => deleteTask(task.id)}
+                    title="Supprimer"
+                  >
+                    ✕
+                  </button>
                 </div>
-              </div>
-              <button className="btn-del" onClick={() => deleteTask(task.id)} title="Supprimer">
-                ✕
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+              );
+            })}
+          </div>
+        )}
+      </main>
     </div>
   );
 }

@@ -1,0 +1,13 @@
+{
+  "name": "agenda-blue-rising-overlay",
+  "version": "1.0.0",
+  "description": "Overlay Windows Blue Rising",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  }
+}

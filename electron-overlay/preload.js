@@ -1,0 +1,14 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('electronAPI', {
+    togglePin: () => ipcRenderer.invoke('toggle-pin'),
+    hideWindow: () => ipcRenderer.send('hide-window'),
+    onWindowShown: (callback) => {
+        const handler = () => callback();
+        ipcRenderer.on('window-shown', handler);
+        return () => {
+            ipcRenderer.removeListener('window-shown', handler);
+        };
+    },
+    isElectron: true
+});
