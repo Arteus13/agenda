@@ -169,6 +169,16 @@ export default function App() {
     setIsPinned(next);
   };
 
+  useEffect(() => {
+    if (window.electronAPI?.getPin) {
+      window.electronAPI.getPin().then((pinned) => {
+        if (typeof pinned === 'boolean') {
+          setIsPinned(pinned);
+        }
+      });
+    }
+  }, []);
+
   const handleHideWindow = () => {
     window.electronAPI?.hideWindow?.();
   };
@@ -485,23 +495,59 @@ export default function App() {
   // --- ÉCRAN DE CONNEXION ---
   if (!isAuthenticated) {
     return (
-      <div className="br-auth">
-        <form className="br-auth-card" onSubmit={handleLogin}>
-          <div className="br-auth-header">
-            <img src={focusIcon} alt="Logo" className="br-auth-logo" />
-            <span className="br-auth-title">Calendrier</span>
+      <div className="br-overlay br-auth-overlay">
+        {/* 1. BARRE SUPÉRIEURE DÉPLAÇABLE AVEC CONTRÔLES D'OVERLAY */}
+        <header className="br-topbar app-drag">
+          <div className="br-brand app-drag">
+            <img src={focusIcon} alt="Logo" className="br-logo" />
+            <span className="br-app-name">Calendrier</span>
           </div>
-          <h2>ACCÈS AGENDA // BLUE RISING</h2>
-          {error && <div className="br-error">{error}</div>}
-          <input
-            type="password"
-            placeholder="CODE SECRET..."
-            value={pinInput}
-            onChange={(e) => setPinInput(e.target.value)}
-            autoFocus
-          />
-          <button type="submit">DÉVERROUILLER</button>
-        </form>
+
+          <div className="br-actions app-no-drag">
+            {isElectron && (
+              <button
+                type="button"
+                className={isPinned ? 'br-btn-canard' : 'br-btn-dark'}
+                onClick={handleTogglePin}
+                title={isPinned ? 'Fenêtre toujours au premier plan (cliquez pour rendre libre)' : 'Fenêtre libre (cliquez pour épingler)'}
+              >
+                {isPinned ? 'ÉPINGLÉ' : 'LIBRE'}
+              </button>
+            )}
+
+            {isElectron && (
+              <button
+                type="button"
+                className="br-btn-close"
+                onClick={handleHideWindow}
+                title="Masquer (AltGr + =)"
+              >
+                ✕
+              </button>
+            )}
+          </div>
+        </header>
+
+        {/* 2. ZONE CENTRALE DÉPLAÇABLE AVEC CARTE DE CONNEXION */}
+        <div className="br-auth app-drag">
+          <form className="br-auth-card app-no-drag" onSubmit={handleLogin}>
+            <div className="br-auth-header app-drag">
+              <img src={focusIcon} alt="Logo" className="br-auth-logo" />
+              <span className="br-auth-title">Calendrier</span>
+            </div>
+            <h2>ACCÈS AGENDA // BLUE RISING</h2>
+            {error && <div className="br-error">{error}</div>}
+            <input
+              type="password"
+              placeholder="CODE SECRET..."
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value)}
+              autoFocus
+              className="app-no-drag"
+            />
+            <button type="submit" className="app-no-drag">DÉVERROUILLER</button>
+          </form>
+        </div>
       </div>
     );
   }

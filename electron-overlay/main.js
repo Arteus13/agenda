@@ -102,6 +102,10 @@ ipcMain.handle('toggle-pin', () => {
     return isPinned;
 });
 
+ipcMain.handle('get-pin', () => {
+    return isPinned;
+});
+
 ipcMain.on('hide-window', () => {
     if (mainWindow) mainWindow.hide();
 });

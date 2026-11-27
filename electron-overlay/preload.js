@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('electronAPI', {
     togglePin: () => ipcRenderer.invoke('toggle-pin'),
+    getPin: () => ipcRenderer.invoke('get-pin'),
     hideWindow: () => ipcRenderer.send('hide-window'),
     onWindowShown: (callback) => {
         const handler = () => callback();

@@ -443,12 +443,20 @@ textarea {
 }
 
 /* AUTH */
+.br-auth-overlay {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background-color: #061b29;
+}
+
 .br-auth {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 100vh;
+  flex: 1;
   background-color: #050e17;
+  padding: 20px;
 }
 
 .br-auth-card {
@@ -459,6 +467,7 @@ textarea {
   padding: 24px;
   background-color: #061b29;
   border: 1px solid #1f3545;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
 }
 
 .br-auth-header {
@@ -466,6 +475,7 @@ textarea {
   align-items: center;
   gap: 10px;
   margin-bottom: 2px;
+  cursor: grab;
 }
 
 .br-auth-logo {
@@ -497,6 +507,7 @@ textarea {
   border: 1px solid #1c3242;
   color: #f4e7dd;
   padding: 0 12px;
+  -webkit-app-region: no-drag;
 }
 
 .br-auth-card button {
@@ -506,6 +517,7 @@ textarea {
   color: #f4e7dd;
   font-weight: 700;
   cursor: pointer;
+  -webkit-app-region: no-drag;
 }
 
 /* ==========================================================
