@@ -1,0 +1,90 @@
+================================================================================
+           📅 MON AGENDA — GUIDE COMPLET D'UTILISATION & NOTIFICATIONS
+================================================================================
+
+Ce guide vous explique pas à pas comment configurer et profiter de toutes les 
+fonctionnalités : notifications Windows, alertes sur smartphone (même PC éteint), 
+raccourcis et relance en 1 clic.
+
+--------------------------------------------------------------------------------
+1. NOTIFICATIONS SUR VOTRE TÉLÉPHONE (MÊME SI LE PC EST ÉTEINT)
+--------------------------------------------------------------------------------
+Pour recevoir une notification avec sonnerie et vibration sur votre téléphone 
+(iPhone ou Android) sans payer de frais Apple/Google :
+
+Étape A : Installer l'application sur votre smartphone
+  • Sur iPhone : Ouvrez l'App Store et téléchargez l'application gratuite "ntfy".
+  • Sur Android : Ouvrez le Google Play Store et téléchargez "ntfy".
+  (Ou simplement depuis le navigateur de votre téléphone : https://ntfy.sh)
+
+Étape B : Vous abonner à votre canal d'agenda
+  1. Ouvrez l'application ntfy sur votre téléphone.
+  2. Cliquez sur le bouton "+" pour ajouter un sujet/canal.
+  3. Entrez le nom de votre canal (par défaut : agenda-ethan ou celui affiché 
+     dans le bouton "NOTIFS" en haut de l'agenda).
+  4. Cliquez sur "S'abonner" (ou "Subscribe").
+
+Étape C : Tester immédiatement
+  1. Sur votre PC ou téléphone, cliquez sur le bouton "NOTIFS" en haut à droite.
+  2. Cliquez sur le bouton vert : "📲 Tester la notification sur mon téléphone".
+  3. Votre téléphone doit sonner et vibrer instantanément !
+
+
+--------------------------------------------------------------------------------
+2. NOTIFICATIONS SUR VOTRE PC (QUAND LE PC EST ALLUMÉ)
+--------------------------------------------------------------------------------
+Dès que votre ordinateur est allumé et que l'Overlay est en cours d'exécution :
+  • À la minute exacte prévue pour une tâche, une bannière de notification Windows
+    apparaît en bas à droite de votre écran avec le titre et l'heure.
+  • Un simple clic sur la notification Windows ouvre et affiche l'agenda.
+  • L'Overlay fonctionne en arrière-plan même lorsque la fenêtre est masquée !
+
+Pour tester :
+  Cliquez sur le bouton "NOTIFS" en haut de l'agenda, puis sur :
+  "🔔 Tester la notification Windows".
+
+
+--------------------------------------------------------------------------------
+3. ACTIVATION DU CRON HOSTINGER (POUR QUE LE TÉLÉPHONE SONNE PC ÉTEINT)
+--------------------------------------------------------------------------------
+Quand votre PC est éteint, c'est votre serveur Cloud Hostinger qui prend le relais 
+pour envoyer l'alerte sur votre téléphone :
+
+  1. Connectez-vous à votre espace Hostinger (hPanel).
+  2. Allez dans la section "Avancé" > "Tâches Cron" (Cron Jobs).
+  3. Choisissez le type : "Personnalisé" ou "Chaque minute" (* * * * *).
+  4. Dans le champ Commande ou URL, collez :
+     curl -s "https://sioslam.com/27_PHILI/agenda/backend-php/api/cron-notifications.php?topic=agenda-ethan"
+     (Remplacez agenda-ethan par le nom de votre canal si vous l'avez modifié).
+  5. Enregistrez la tâche Cron.
+
+Désormais, le serveur vérifie chaque minute les tâches prévues et envoie la 
+notification directement sur votre téléphone, que votre ordinateur soit allumé ou éteint !
+
+
+--------------------------------------------------------------------------------
+4. COMMENT MODIFIER LE CODE ET RELANCER L'APPLICATION (EN 1 CLIC)
+--------------------------------------------------------------------------------
+À chaque fois que vous modifiez un fichier dans le projet :
+  • Faites simplement un double-clic sur le fichier :
+    c:\MAMP\htdocs\agenda\relancer.bat
+  
+  (Ou dans votre terminal PowerShell : tapez .\relancer.bat)
+
+Ce script automatique fait tout à votre place :
+  1. Il compile le frontend React avec Vite.
+  2. Il ferme proprement l'ancienne fenêtre d'overlay.
+  3. Il relance l'overlay avec la toute dernière version mise à jour.
+
+
+--------------------------------------------------------------------------------
+5. RAPPEL DES RACCOURCIS CLAVIER PRATIQUES
+--------------------------------------------------------------------------------
+  • AltGr + =       : Afficher ou masquer l'agenda à tout moment sur Windows.
+  • Échap           : Masquer instantanément la fenêtre d'overlay.
+  • F5 ou Ctrl + R  : Actualiser l'interface directement dans l'overlay.
+  • Ctrl + Shift + I: Ouvrir les outils de développement (inspecteur / console).
+  • Bouton LIBRE    : Dans la barre de titre, permet de basculer la fenêtre en 
+                      mode "LIBRE" (ne reste pas bloquée au premier plan) ou en 
+                      mode "ÉPINGLÉ" (toujours au-dessus de vos applications).
+================================================================================
