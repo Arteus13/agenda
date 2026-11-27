@@ -1178,19 +1178,6 @@ export default function App() {
             {calendarOpen ? 'MASQUER MOIS' : 'AFFICHER MOIS'}
           </button>
 
-          <button
-            type="button"
-            className="br-btn-dark br-btn-notif"
-            onClick={() => {
-              setNotifModalOpen(true);
-              setTestSentStatus('');
-            }}
-            title="Gérer les notifications Windows & Mobile"
-          >
-            <BellIcon size={14} />
-            <span>NOTIFS</span>
-          </button>
-
           {isElectron && (
             <button
               type="button"
@@ -1351,113 +1338,6 @@ export default function App() {
           </div>
         )}
       </main>
-
-      {/* 4. MODALE DES NOTIFICATIONS WINDOWS & MOBILE */}
-      {notifModalOpen && (
-        <div className="br-modal-overlay" onClick={() => setNotifModalOpen(false)}>
-          <div className="br-modal-card app-no-drag" onClick={(e) => e.stopPropagation()}>
-            <div className="br-modal-header">
-              <div className="br-modal-title">
-                <BellIcon size={18} />
-                <span>Rappels & Notifications (PC & Téléphone)</span>
-              </div>
-              <button
-                type="button"
-                className="br-btn-close"
-                onClick={() => setNotifModalOpen(false)}
-                title="Fermer"
-              >
-                ✕
-              </button>
-            </div>
-
-            {testSentStatus && (
-              <div className="br-modal-status">
-                {testSentStatus}
-              </div>
-            )}
-
-            {/* Section 1 : Notification Windows */}
-            <div className="br-modal-section">
-              <div className="br-modal-section-title">
-                <span>💻 1. Notification sur votre PC (Windows)</span>
-              </div>
-              <p className="br-modal-desc">
-                Dès que votre PC est allumé et que l'heure d'une tâche arrive, l'Overlay Windows vous envoie automatiquement une alerte avec son et bannière en bas à droite.
-              </p>
-              <button
-                type="button"
-                className="br-btn-dark"
-                onClick={handleTestWindowsNotification}
-                style={{ alignSelf: 'flex-start', padding: '6px 14px' }}
-              >
-                🔔 Tester la notification Windows
-              </button>
-            </div>
-
-            {/* Section 2 : Notification Téléphone */}
-            <div className="br-modal-section">
-              <div className="br-modal-section-title">
-                <span>📱 2. Notification sur votre Téléphone (Même si PC éteint)</span>
-              </div>
-              <p className="br-modal-desc">
-                Pour recevoir l'alerte sur votre iPhone ou Android à l'heure exacte :
-              </p>
-              <ol className="br-modal-steps">
-                <li>
-                  Sur votre smartphone, installez l'application gratuite <strong>ntfy</strong> (sur <a href="https://apps.apple.com/app/ntfy/id1625396347" target="_blank" rel="noreferrer">App Store iOS</a> ou <a href="https://play.google.com/store/apps/details?id=io.heckel.ntfy" target="_blank" rel="noreferrer">Google Play</a>) ou ouvrez le lien dans votre navigateur.
-                </li>
-                <li>
-                  Abonnez-vous à votre canal personnel ci-dessous :
-                </li>
-              </ol>
-
-              <div className="br-modal-input-row">
-                <input
-                  type="text"
-                  className="br-modal-input"
-                  value={phoneTopic}
-                  onChange={(e) => handleSavePhoneTopic(e.target.value)}
-                  placeholder="Nom de votre canal (ex: agenda-ethan)"
-                />
-                <a
-                  href={`https://ntfy.sh/${phoneTopic}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="br-btn-canard"
-                  style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', padding: '0 12px', fontSize: '12px', height: '36px' }}
-                >
-                  Ouvrir le canal
-                </a>
-              </div>
-
-              <div style={{ display: 'flex', gap: '10px', marginTop: '6px' }}>
-                <button
-                  type="button"
-                  className="br-btn-canard"
-                  onClick={handleTestPhoneNotification}
-                  style={{ padding: '8px 14px', fontWeight: 'bold' }}
-                >
-                  📲 Tester la notification sur mon téléphone
-                </button>
-              </div>
-            </div>
-
-            {/* Section 3 : Automatisation Cloud quand le PC est éteint */}
-            <div className="br-modal-section">
-              <div className="br-modal-section-title">
-                <span>☁️ 3. Fonctionnement 24h/24 quand le PC est éteint</span>
-              </div>
-              <p className="br-modal-desc">
-                Le script cloud tourne sur le serveur Hostinger. Si votre PC est éteint, votre téléphone recevra quand même l'alerte. URL du Cron :
-              </p>
-              <code className="br-modal-code">
-                {`https://sioslam.com/27_PHILI/agenda/backend-php/api/cron-notifications.php?topic=${phoneTopic}`}
-              </code>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
