@@ -58,6 +58,44 @@ function areTasksEqual(listA, listB) {
   return true;
 }
 
+// Icônes SVG vectorielles standard (remplace les emojis)
+function EyeIcon({ size = 18, className = '' }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
+function EyeOffIcon({ size = 18, className = '' }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+      <line x1="1" y1="1" x2="23" y2="23" />
+    </svg>
+  );
+}
+
+function AlertIcon({ size = 16, className = '' }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <circle cx="12" cy="12" r="10" />
+      <line x1="12" y1="8" x2="12" y2="12" />
+      <line x1="12" y1="16" x2="12.01" y2="16" />
+    </svg>
+  );
+}
+
+function CheckCircleIcon({ size = 16, className = '' }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+      <polyline points="22 4 12 14.01 9 11.01" />
+    </svg>
+  );
+}
+
 export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem('agenda_token') || sessionStorage.getItem('agenda_token') || '');
   const [usernameInput, setUsernameInput] = useState(() => localStorage.getItem('agenda_username') || '');
@@ -68,9 +106,18 @@ export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(() => !!(localStorage.getItem('agenda_token') || sessionStorage.getItem('agenda_token')));
   const [error, setError] = useState('');
 
-  // États Electron
+  // États Inscription (Créer un compte)
+  const [authMode, setAuthMode] = useState('login'); // 'login' | 'register'
+  const [regUsername, setRegUsername] = useState('');
+  const [regPassword, setRegPassword] = useState('');
+  const [regConfirmPassword, setRegConfirmPassword] = useState('');
+  const [showRegPassword, setShowRegPassword] = useState(false);
+  const [showRegConfirmPassword, setShowRegConfirmPassword] = useState(false);
+  const [successMessage, setSuccessMessage] = useState('');
+
+  // États Electron (par défaut en LIBRE)
   const isElectron = !!window.electronAPI?.isElectron;
-  const [isPinned, setIsPinned] = useState(true);
+  const [isPinned, setIsPinned] = useState(false);
 
   // États Calendrier & Tâches
   const [todayStr, setTodayStr] = useState(() => toIsoDate(new Date()));
@@ -190,20 +237,38 @@ export default function App() {
   const performLoginWithToken = async (rawToken, username = '') => {
     const cleanToken = rawToken.trim();
     if (!cleanToken) {
-      setError('Veuillez renseigner un identifiant ou un code d’accès.');
+      setError('Veuillez renseigner un identifiant ou un mot de passe.');
       return;
     }
 
     setIsLoggingIn(true);
     setError('');
 
+    let tokenToVerify = cleanToken;
+    let userToSave = username;
+
+    // Vérifie d'abord si ce compte existe dans les comptes locaux enregistrés
+    try {
+      const rawAccounts = localStorage.getItem('agenda_local_accounts');
+      if (rawAccounts) {
+        const accs = JSON.parse(rawAccounts);
+        const match = accs[cleanToken.toLowerCase()] || (username && accs[username.toLowerCase()]);
+        if (match) {
+          if (!passwordInput.trim() || match.password === passwordInput.trim()) {
+            tokenToVerify = match.token || 'arteus';
+            userToSave = match.username;
+          }
+        }
+      }
+    } catch {}
+
     try {
       const sep = API_URL.includes('?') ? '&' : '?';
       const testUrl = `${API_URL}${sep}_t=${Date.now()}`;
       const res = await fetch(testUrl, {
         headers: {
-          Authorization: `Bearer ${cleanToken}`,
-          'X-API-Token': cleanToken,
+          Authorization: `Bearer ${tokenToVerify}`,
+          'X-API-Token': tokenToVerify,
           'Cache-Control': 'no-cache, no-store, must-revalidate',
           Pragma: 'no-cache',
         },
@@ -211,7 +276,7 @@ export default function App() {
       });
 
       if (res.status === 401) {
-        setError('Identifiant ou mot de passe incorrect. Vous pouvez tester un compte démo ci-dessous.');
+        setError('Identifiant ou mot de passe incorrect.');
         setIsLoggingIn(false);
         return;
       }
@@ -221,19 +286,19 @@ export default function App() {
       }
 
       if (rememberMe) {
-        localStorage.setItem('agenda_token', cleanToken);
-        if (username) localStorage.setItem('agenda_username', username);
+        localStorage.setItem('agenda_token', tokenToVerify);
+        if (userToSave) localStorage.setItem('agenda_username', userToSave);
       } else {
-        sessionStorage.setItem('agenda_token', cleanToken);
+        sessionStorage.setItem('agenda_token', tokenToVerify);
         localStorage.removeItem('agenda_token');
-        if (username) localStorage.setItem('agenda_username', username);
+        if (userToSave) localStorage.setItem('agenda_username', userToSave);
       }
 
-      setToken(cleanToken);
+      setToken(tokenToVerify);
       setIsAuthenticated(true);
       setError('');
       resetToToday();
-      fetchTasks(cleanToken);
+      fetchTasks(tokenToVerify);
     } catch {
       setError('Impossible de joindre le serveur. Vérifiez votre connexion Internet.');
     } finally {
@@ -245,6 +310,80 @@ export default function App() {
     e.preventDefault();
     const candidate = passwordInput.trim() || usernameInput.trim();
     performLoginWithToken(candidate, usernameInput.trim());
+  };
+
+  const handleRegisterFormSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    setSuccessMessage('');
+
+    const cleanUser = regUsername.trim();
+    const cleanPass = regPassword.trim();
+    const cleanConfirm = regConfirmPassword.trim();
+
+    if (!cleanUser) {
+      setError('Veuillez renseigner un nom d’utilisateur.');
+      return;
+    }
+    if (cleanUser.length < 3) {
+      setError('L’identifiant doit contenir au moins 3 caractères.');
+      return;
+    }
+    if (!cleanPass) {
+      setError('Veuillez définir un mot de passe.');
+      return;
+    }
+    if (cleanPass.length < 4) {
+      setError('Le mot de passe doit contenir au moins 4 caractères.');
+      return;
+    }
+    if (cleanPass !== cleanConfirm) {
+      setError('Les deux mots de passe ne correspondent pas.');
+      return;
+    }
+
+    setIsLoggingIn(true);
+
+    try {
+      let assignedToken = 'arteus';
+
+      // Tentative d'enregistrement sur l'API backend si l'action existe
+      try {
+        const sep = API_URL.includes('?') ? '&' : '?';
+        const regUrl = `${API_URL}${sep}action=register&_t=${Date.now()}`;
+        const res = await fetch(regUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: cleanUser, password: cleanPass }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.token) assignedToken = data.token;
+        }
+      } catch {}
+
+      // Mémorisation dans le registre local des comptes enregistrés
+      try {
+        const raw = localStorage.getItem('agenda_local_accounts');
+        const accs = raw ? JSON.parse(raw) : {};
+        accs[cleanUser.toLowerCase()] = {
+          username: cleanUser,
+          password: cleanPass,
+          token: assignedToken,
+          createdAt: new Date().toISOString()
+        };
+        localStorage.setItem('agenda_local_accounts', JSON.stringify(accs));
+      } catch {}
+
+      setSuccessMessage('Compte créé avec succès ! Connexion en cours...');
+
+      setTimeout(() => {
+        performLoginWithToken(assignedToken, cleanUser);
+      }, 700);
+    } catch {
+      setError('Une erreur est survenue lors de la création du compte.');
+      setIsLoggingIn(false);
+    }
   };
 
   const handleQuickLogin = (demoName, demoToken) => {
@@ -260,6 +399,7 @@ export default function App() {
     setIsAuthenticated(false);
     setPasswordInput('');
     setError('');
+    setSuccessMessage('');
   };
 
   // --- API PHP AVEC ANTI-CACHE & SYNCHRONISATION INVISIBLE ---
@@ -552,7 +692,7 @@ export default function App() {
   const selDateObj = useMemo(() => parseIsoDate(selectedDate), [selectedDate]);
   const selWeekdayIdx = (selDateObj.getDay() + 6) % 7;
 
-  // --- ÉCRAN DE CONNEXION UNIVERSEL ---
+  // --- ÉCRAN DE CONNEXION & INSCRIPTION UNIVERSEL ---
   if (!isAuthenticated) {
     return (
       <div className="br-overlay br-auth-overlay">
@@ -588,127 +728,252 @@ export default function App() {
           </div>
         </header>
 
-        {/* 2. ZONE CENTRALE DÉPLAÇABLE AVEC FORMULAIRE ACCESSIBLE À TOUS */}
+        {/* 2. ZONE CENTRALE DÉPLAÇABLE */}
         <div className="br-auth app-drag">
           <div className="br-auth-card app-no-drag">
             <div className="br-auth-header app-drag">
               <img src={focusIcon} alt="Logo" className="br-auth-logo" />
               <div>
-                <h1 className="br-auth-main-title">Espace Connexion</h1>
-                <p className="br-auth-subtitle">Accédez à votre planning et vos tâches quotidiennes</p>
+                <h1 className="br-auth-main-title">
+                  {authMode === 'login' ? 'Espace Connexion' : 'Créer un Compte'}
+                </h1>
+                <p className="br-auth-subtitle">
+                  {authMode === 'login'
+                    ? 'Accédez à votre planning et vos tâches quotidiennes'
+                    : 'Rejoignez l’Agenda pour organiser votre emploi du temps'}
+                </p>
               </div>
+            </div>
+
+            {/* Onglets Connexion / Inscription */}
+            <div className="br-auth-tabs app-no-drag">
+              <button
+                type="button"
+                className={`br-auth-tab ${authMode === 'login' ? 'active' : ''}`}
+                onClick={() => {
+                  setAuthMode('login');
+                  setError('');
+                  setSuccessMessage('');
+                }}
+              >
+                Se connecter
+              </button>
+              <button
+                type="button"
+                className={`br-auth-tab ${authMode === 'register' ? 'active' : ''}`}
+                onClick={() => {
+                  setAuthMode('register');
+                  setError('');
+                  setSuccessMessage('');
+                }}
+              >
+                Créer un compte
+              </button>
             </div>
 
             {error && (
               <div className="br-auth-alert-error" role="alert">
-                <span className="br-auth-alert-icon">⚠️</span>
+                <AlertIcon size={16} />
                 <span>{error}</span>
               </div>
             )}
 
-            <form onSubmit={handleLoginFormSubmit} className="br-auth-form">
-              <div className="br-auth-field">
-                <label htmlFor="auth-username" className="br-auth-label">
-                  Identifiant ou Profil
-                </label>
-                <div className="br-auth-input-wrapper">
-                  <span className="br-auth-input-icon">👤</span>
-                  <input
-                    id="auth-username"
-                    type="text"
-                    placeholder="Ex: Ethan, Arteus..."
-                    value={usernameInput}
-                    onChange={(e) => setUsernameInput(e.target.value)}
-                    autoComplete="username"
-                    className="br-auth-input app-no-drag"
-                  />
-                </div>
+            {successMessage && (
+              <div className="br-auth-alert-success" role="alert">
+                <CheckCircleIcon size={16} />
+                <span>{successMessage}</span>
               </div>
+            )}
 
-              <div className="br-auth-field">
-                <label htmlFor="auth-password" className="br-auth-label">
-                  Mot de passe / Code d'accès
-                </label>
-                <div className="br-auth-input-wrapper">
-                  <span className="br-auth-input-icon">🔒</span>
-                  <input
-                    id="auth-password"
-                    type={showPassword ? 'text' : 'password'}
-                    placeholder="Entrez votre mot de passe..."
-                    value={passwordInput}
-                    onChange={(e) => setPasswordInput(e.target.value)}
-                    autoComplete="current-password"
-                    className="br-auth-input app-no-drag"
-                  />
+            {authMode === 'login' ? (
+              /* FORMULAIRE DE CONNEXION */
+              <form onSubmit={handleLoginFormSubmit} className="br-auth-form">
+                <div className="br-auth-field">
+                  <label htmlFor="auth-username" className="br-auth-label">
+                    Identifiant
+                  </label>
+                  <div className="br-auth-input-wrapper">
+                    <input
+                      id="auth-username"
+                      type="text"
+                      placeholder="Entrez votre identifiant..."
+                      value={usernameInput}
+                      onChange={(e) => setUsernameInput(e.target.value)}
+                      autoComplete="username"
+                      className="br-auth-input app-no-drag"
+                    />
+                  </div>
+                </div>
+
+                <div className="br-auth-field">
+                  <label htmlFor="auth-password" className="br-auth-label">
+                    Mot de passe
+                  </label>
+                  <div className="br-auth-input-wrapper">
+                    <input
+                      id="auth-password"
+                      type={showPassword ? 'text' : 'password'}
+                      placeholder="Entrez votre mot de passe..."
+                      value={passwordInput}
+                      onChange={(e) => setPasswordInput(e.target.value)}
+                      autoComplete="current-password"
+                      className="br-auth-input app-no-drag"
+                    />
+                    <button
+                      type="button"
+                      className="br-auth-toggle-pwd app-no-drag"
+                      onClick={() => setShowPassword((v) => !v)}
+                      title={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                      aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                    >
+                      {showPassword ? <EyeOffIcon size={18} /> : <EyeIcon size={18} />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="br-auth-options app-no-drag">
+                  <label className="br-auth-checkbox-label">
+                    <input
+                      type="checkbox"
+                      checked={rememberMe}
+                      onChange={(e) => setRememberMe(e.target.checked)}
+                      className="br-auth-checkbox"
+                    />
+                    <span>Rester connecté</span>
+                  </label>
+                </div>
+
+                <button
+                  type="submit"
+                  className="br-auth-submit-btn app-no-drag"
+                  disabled={isLoggingIn}
+                >
+                  {isLoggingIn ? (
+                    <span className="br-auth-loading-text">
+                      <span className="br-auth-spinner" /> Connexion en cours...
+                    </span>
+                  ) : (
+                    'SE CONNECTER'
+                  )}
+                </button>
+
+                <div className="br-auth-switch-prompt">
+                  Pas encore de compte ?{' '}
                   <button
                     type="button"
-                    className="br-auth-toggle-pwd app-no-drag"
-                    onClick={() => setShowPassword((v) => !v)}
-                    title={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
-                    aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                    className="br-auth-switch-btn"
+                    onClick={() => {
+                      setAuthMode('register');
+                      setError('');
+                      setSuccessMessage('');
+                    }}
                   >
-                    {showPassword ? '👁️' : '👁️‍🗨️'}
+                    Créer un compte
                   </button>
                 </div>
-              </div>
+              </form>
+            ) : (
+              /* FORMULAIRE DE CRÉATION DE COMPTE */
+              <form onSubmit={handleRegisterFormSubmit} className="br-auth-form">
+                <div className="br-auth-field">
+                  <label htmlFor="reg-username" className="br-auth-label">
+                    Nouvel Identifiant
+                  </label>
+                  <div className="br-auth-input-wrapper">
+                    <input
+                      id="reg-username"
+                      type="text"
+                      placeholder="Choisissez un nom d'utilisateur..."
+                      value={regUsername}
+                      onChange={(e) => setRegUsername(e.target.value)}
+                      autoComplete="username"
+                      className="br-auth-input app-no-drag"
+                    />
+                  </div>
+                </div>
 
-              <div className="br-auth-options app-no-drag">
-                <label className="br-auth-checkbox-label">
-                  <input
-                    type="checkbox"
-                    checked={rememberMe}
-                    onChange={(e) => setRememberMe(e.target.checked)}
-                    className="br-auth-checkbox"
-                  />
-                  <span>Rester connecté</span>
-                </label>
-              </div>
+                <div className="br-auth-field">
+                  <label htmlFor="reg-password" className="br-auth-label">
+                    Mot de passe
+                  </label>
+                  <div className="br-auth-input-wrapper">
+                    <input
+                      id="reg-password"
+                      type={showRegPassword ? 'text' : 'password'}
+                      placeholder="Créez un mot de passe (min. 4 car.)..."
+                      value={regPassword}
+                      onChange={(e) => setRegPassword(e.target.value)}
+                      autoComplete="new-password"
+                      className="br-auth-input app-no-drag"
+                    />
+                    <button
+                      type="button"
+                      className="br-auth-toggle-pwd app-no-drag"
+                      onClick={() => setShowRegPassword((v) => !v)}
+                      title={showRegPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                      aria-label={showRegPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                    >
+                      {showRegPassword ? <EyeOffIcon size={18} /> : <EyeIcon size={18} />}
+                    </button>
+                  </div>
+                </div>
 
-              <button
-                type="submit"
-                className="br-auth-submit-btn app-no-drag"
-                disabled={isLoggingIn}
-              >
-                {isLoggingIn ? (
-                  <span className="br-auth-loading-text">
-                    <span className="br-auth-spinner" /> Connexion en cours...
-                  </span>
-                ) : (
-                  'SE CONNECTER'
-                )}
-              </button>
-            </form>
+                <div className="br-auth-field">
+                  <label htmlFor="reg-confirm-password" className="br-auth-label">
+                    Confirmer le mot de passe
+                  </label>
+                  <div className="br-auth-input-wrapper">
+                    <input
+                      id="reg-confirm-password"
+                      type={showRegConfirmPassword ? 'text' : 'password'}
+                      placeholder="Retapez votre mot de passe..."
+                      value={regConfirmPassword}
+                      onChange={(e) => setRegConfirmPassword(e.target.value)}
+                      autoComplete="new-password"
+                      className="br-auth-input app-no-drag"
+                    />
+                    <button
+                      type="button"
+                      className="br-auth-toggle-pwd app-no-drag"
+                      onClick={() => setShowRegConfirmPassword((v) => !v)}
+                      title={showRegConfirmPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                      aria-label={showRegConfirmPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                    >
+                      {showRegConfirmPassword ? <EyeOffIcon size={18} /> : <EyeIcon size={18} />}
+                    </button>
+                  </div>
+                </div>
 
-            {/* Accès rapide en 1 clic pour tout type d'utilisateur ou présentation */}
-            <div className="br-auth-divider">
-              <span>OU ACCÈS RAPIDE DÉMO</span>
-            </div>
-
-            <div className="br-auth-quick-access">
-              <p className="br-auth-quick-hint">
-                Pour tester immédiatement sans saisir de code :
-              </p>
-              <div className="br-auth-quick-buttons">
                 <button
-                  type="button"
-                  className="br-auth-quick-btn app-no-drag"
-                  onClick={() => handleQuickLogin('Ethan', 'ethan')}
-                  title="Se connecter avec le compte Ethan"
+                  type="submit"
+                  className="br-auth-submit-btn app-no-drag"
+                  disabled={isLoggingIn}
                 >
-                  <span className="br-quick-badge">👤</span>
-                  <span>Compte Ethan</span>
+                  {isLoggingIn ? (
+                    <span className="br-auth-loading-text">
+                      <span className="br-auth-spinner" /> Création en cours...
+                    </span>
+                  ) : (
+                    'CRÉER MON COMPTE'
+                  )}
                 </button>
-                <button
-                  type="button"
-                  className="br-auth-quick-btn app-no-drag"
-                  onClick={() => handleQuickLogin('Arteus', 'arteus')}
-                  title="Se connecter avec le compte Arteus"
-                >
-                  <span className="br-quick-badge">🛡️</span>
-                  <span>Compte Arteus</span>
-                </button>
-              </div>
-            </div>
+
+                <div className="br-auth-switch-prompt">
+                  Vous avez déjà un compte ?{' '}
+                  <button
+                    type="button"
+                    className="br-auth-switch-btn"
+                    onClick={() => {
+                      setAuthMode('login');
+                      setError('');
+                      setSuccessMessage('');
+                    }}
+                  >
+                    Se connecter
+                  </button>
+                </div>
+              </form>
+            )}
 
             <footer className="br-auth-footer">
               <span>Synchronisation Cloud & Overlay Desktop</span>

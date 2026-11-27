@@ -97,13 +97,137 @@ if (!empty($authHeader)) {
 // Nettoyage des éventuels guillemets superflus (ex: Bearer "ethan")
 $providedToken = trim($providedToken, " \t\n\r\0\x0B\"'");
 
-// Vérification de validité
+// ==========================================================
+// CONNEXION PDO MYSQL (FONCTION DE RÉCUPÉRATION)
+// ==========================================================
+function getDatabaseConnection() {
+    static $conn = null;
+    if ($conn !== null) return $conn;
+
+    $host = defined('DB_HOST') ? DB_HOST : ($GLOBALS['host'] ?? $GLOBALS['db_host'] ?? 'localhost');
+    $name = defined('DB_NAME') ? DB_NAME : ($GLOBALS['dbname'] ?? $GLOBALS['db_name'] ?? 'mon_agenda');
+    $user = defined('DB_USER') ? DB_USER : ($GLOBALS['username'] ?? $GLOBALS['db_user'] ?? 'root');
+    $pass = defined('DB_PASS') ? DB_PASS : ($GLOBALS['password'] ?? $GLOBALS['db_pass'] ?? 'root');
+
+    $options = [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        PDO::ATTR_EMULATE_PREPARES => false,
+    ];
+
+    try {
+        $dsn = "mysql:host=$host;dbname=$name;charset=utf8mb4";
+        $conn = new PDO($dsn, $user, $pass, $options);
+        return $conn;
+    } catch (Throwable $e) {
+        // Repli automatique en local sur différentes combinaisons MAMP / standard
+        if ($host === 'localhost' || $host === '127.0.0.1') {
+            $fallbacks = [
+                ['user' => 'root', 'pass' => 'root', 'db' => 'mon_agenda'],
+                ['user' => 'root', 'pass' => '', 'db' => 'mon_agenda'],
+                ['user' => 'root', 'pass' => 'root', 'db' => $name],
+            ];
+            foreach ($fallbacks as $fb) {
+                try {
+                    $conn = new PDO("mysql:host=localhost;dbname={$fb['db']};charset=utf8mb4", $fb['user'], $fb['pass'], $options);
+                    return $conn;
+                } catch (Throwable $eFb) {
+                    continue;
+                }
+            }
+        }
+        return null;
+    }
+}
+
+// ==========================================================
+// 0. INSCRIPTION PUBLIQUE (CRÉATION DE COMPTE)
+// ==========================================================
+if (isset($_GET['action']) && $_GET['action'] === 'register' && $method === 'POST') {
+    $db = getDatabaseConnection();
+    if (!$db) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Impossible de joindre la base de données pour l’inscription'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    $rawBody = file_get_contents('php://input');
+    $data = json_decode($rawBody, true) ?? [];
+    $username = trim($data['username'] ?? '');
+    $password = trim($data['password'] ?? '');
+
+    if (strlen($username) < 3) {
+        http_response_code(400);
+        echo json_encode(['error' => 'L’identifiant doit comporter au moins 3 caractères'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    if (strlen($password) < 4) {
+        http_response_code(400);
+        echo json_encode(['error' => 'Le mot de passe doit comporter au moins 4 caractères'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    try {
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS `users` (
+              `id` INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+              `username` VARCHAR(100) NOT NULL UNIQUE,
+              `password` VARCHAR(255) NOT NULL,
+              `token` VARCHAR(255) NOT NULL,
+              `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+        ");
+
+        $chk = $db->prepare("SELECT id FROM users WHERE username = ?");
+        $chk->execute([$username]);
+        if ($chk->fetch()) {
+            http_response_code(409);
+            echo json_encode(['error' => 'Cet identifiant est déjà utilisé'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+
+        $tokenGenerated = bin2hex(random_bytes(16));
+        $passHash = password_hash($password, PASSWORD_DEFAULT);
+
+        $ins = $db->prepare("INSERT INTO users (username, password, token) VALUES (?, ?, ?)");
+        $ins->execute([$username, $passHash, $tokenGenerated]);
+
+        http_response_code(201);
+        echo json_encode([
+            'success' => true,
+            'message' => 'Compte créé avec succès',
+            'username' => $username,
+            'token' => $tokenGenerated
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
+    } catch (Throwable $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Erreur lors de l’inscription : ' . $e->getMessage()], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+}
+
+// Vérification de validité du Token
 $isAuthenticated = false;
 if ($providedToken !== '') {
     foreach ($validTokens as $expected) {
         if (hash_equals($expected, $providedToken) || hash_equals('Bearer ' . $expected, $providedToken)) {
             $isAuthenticated = true;
             break;
+        }
+    }
+
+    // Vérifie également les comptes enregistrés dans la table users
+    if (!$isAuthenticated) {
+        $db = getDatabaseConnection();
+        if ($db) {
+            try {
+                $uStmt = $db->prepare("SELECT id FROM users WHERE token = ?");
+                $uStmt->execute([$providedToken]);
+                if ($uStmt->fetch()) {
+                    $isAuthenticated = true;
+                }
+            } catch (Throwable $e) {}
         }
     }
 }
@@ -117,50 +241,12 @@ if (!$isAuthenticated) {
     exit;
 }
 
-// ==========================================================
-// CONNEXION PDO MYSQL
-// ==========================================================
-if (!isset($pdo)) {
-    $host = defined('DB_HOST') ? DB_HOST : ($host ?? $db_host ?? 'localhost');
-    $name = defined('DB_NAME') ? DB_NAME : ($dbname ?? $db_name ?? 'mon_agenda');
-    $user = defined('DB_USER') ? DB_USER : ($username ?? $db_user ?? 'root');
-    $pass = defined('DB_PASS') ? DB_PASS : ($password ?? $db_pass ?? 'root');
-
-    $options = [
-        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-        PDO::ATTR_EMULATE_PREPARES => false,
-    ];
-
-    try {
-        $dsn = "mysql:host=$host;dbname=$name;charset=utf8mb4";
-        $pdo = new PDO($dsn, $user, $pass, $options);
-    } catch (Throwable $e) {
-        $fallbackWorked = false;
-        // Si la connexion échoue en local (ex: identifiants Hostinger distants), repli automatique sur la base locale MAMP
-        if ($host === 'localhost' || $host === '127.0.0.1') {
-            $fallbacks = [
-                ['user' => 'root', 'pass' => 'root', 'db' => 'mon_agenda'],
-                ['user' => 'root', 'pass' => '', 'db' => 'mon_agenda'],
-                ['user' => 'root', 'pass' => 'root', 'db' => $name],
-            ];
-            foreach ($fallbacks as $fb) {
-                try {
-                    $pdo = new PDO("mysql:host=localhost;dbname={$fb['db']};charset=utf8mb4", $fb['user'], $fb['pass'], $options);
-                    $fallbackWorked = true;
-                    break;
-                } catch (Throwable $eFb) {
-                    continue;
-                }
-            }
-        }
-
-        if (!$fallbackWorked) {
-            http_response_code(500);
-            echo json_encode(['error' => 'Erreur DB : ' . $e->getMessage()], JSON_UNESCAPED_UNICODE);
-            exit;
-        }
-    }
+// Initialisation globale de $pdo
+$pdo = getDatabaseConnection();
+if (!$pdo) {
+    http_response_code(500);
+    echo json_encode(['error' => 'Erreur de connexion à la base de données'], JSON_UNESCAPED_UNICODE);
+    exit;
 }
 
 try {

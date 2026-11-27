@@ -21,7 +21,7 @@ if (!gotTheLock) {
 }
 
 let mainWindow;
-let isPinned = true;
+let isPinned = false;
 let tray = null;
 const iconPath = path.join(__dirname, 'focus_icon.ico');
 
