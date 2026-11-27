@@ -59,9 +59,13 @@ function areTasksEqual(listA, listB) {
 }
 
 export default function App() {
-  const [token, setToken] = useState(() => localStorage.getItem('agenda_token') || '');
-  const [pinInput, setPinInput] = useState('');
-  const [isAuthenticated, setIsAuthenticated] = useState(() => !!localStorage.getItem('agenda_token'));
+  const [token, setToken] = useState(() => localStorage.getItem('agenda_token') || sessionStorage.getItem('agenda_token') || '');
+  const [usernameInput, setUsernameInput] = useState(() => localStorage.getItem('agenda_username') || '');
+  const [passwordInput, setPasswordInput] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(() => !!(localStorage.getItem('agenda_token') || sessionStorage.getItem('agenda_token')));
   const [error, setError] = useState('');
 
   // États Electron
@@ -183,23 +187,79 @@ export default function App() {
     window.electronAPI?.hideWindow?.();
   };
 
-  const handleLogin = (e) => {
-    e.preventDefault();
-    const cleanPin = pinInput.trim();
-    if (!cleanPin) return;
-    localStorage.setItem('agenda_token', cleanPin);
-    setToken(cleanPin);
-    setIsAuthenticated(true);
+  const performLoginWithToken = async (rawToken, username = '') => {
+    const cleanToken = rawToken.trim();
+    if (!cleanToken) {
+      setError('Veuillez renseigner un identifiant ou un code d’accès.');
+      return;
+    }
+
+    setIsLoggingIn(true);
     setError('');
-    resetToToday();
-    fetchTasks(cleanPin);
+
+    try {
+      const sep = API_URL.includes('?') ? '&' : '?';
+      const testUrl = `${API_URL}${sep}_t=${Date.now()}`;
+      const res = await fetch(testUrl, {
+        headers: {
+          Authorization: `Bearer ${cleanToken}`,
+          'X-API-Token': cleanToken,
+          'Cache-Control': 'no-cache, no-store, must-revalidate',
+          Pragma: 'no-cache',
+        },
+        cache: 'no-store',
+      });
+
+      if (res.status === 401) {
+        setError('Identifiant ou mot de passe incorrect. Vous pouvez tester un compte démo ci-dessous.');
+        setIsLoggingIn(false);
+        return;
+      }
+
+      if (!res.ok) {
+        throw new Error('Erreur serveur');
+      }
+
+      if (rememberMe) {
+        localStorage.setItem('agenda_token', cleanToken);
+        if (username) localStorage.setItem('agenda_username', username);
+      } else {
+        sessionStorage.setItem('agenda_token', cleanToken);
+        localStorage.removeItem('agenda_token');
+        if (username) localStorage.setItem('agenda_username', username);
+      }
+
+      setToken(cleanToken);
+      setIsAuthenticated(true);
+      setError('');
+      resetToToday();
+      fetchTasks(cleanToken);
+    } catch {
+      setError('Impossible de joindre le serveur. Vérifiez votre connexion Internet.');
+    } finally {
+      setIsLoggingIn(false);
+    }
+  };
+
+  const handleLoginFormSubmit = (e) => {
+    e.preventDefault();
+    const candidate = passwordInput.trim() || usernameInput.trim();
+    performLoginWithToken(candidate, usernameInput.trim());
+  };
+
+  const handleQuickLogin = (demoName, demoToken) => {
+    setUsernameInput(demoName);
+    setPasswordInput(demoToken);
+    performLoginWithToken(demoToken, demoName);
   };
 
   const handleLogout = () => {
     localStorage.removeItem('agenda_token');
+    sessionStorage.removeItem('agenda_token');
     setToken('');
     setIsAuthenticated(false);
-    setPinInput('');
+    setPasswordInput('');
+    setError('');
   };
 
   // --- API PHP AVEC ANTI-CACHE & SYNCHRONISATION INVISIBLE ---
@@ -492,7 +552,7 @@ export default function App() {
   const selDateObj = useMemo(() => parseIsoDate(selectedDate), [selectedDate]);
   const selWeekdayIdx = (selDateObj.getDay() + 6) % 7;
 
-  // --- ÉCRAN DE CONNEXION ---
+  // --- ÉCRAN DE CONNEXION UNIVERSEL ---
   if (!isAuthenticated) {
     return (
       <div className="br-overlay br-auth-overlay">
@@ -500,7 +560,7 @@ export default function App() {
         <header className="br-topbar app-drag">
           <div className="br-brand app-drag">
             <img src={focusIcon} alt="Logo" className="br-logo" />
-            <span className="br-app-name">Calendrier</span>
+            <span className="br-app-name">Mon Agenda</span>
           </div>
 
           <div className="br-actions app-no-drag">
@@ -528,25 +588,132 @@ export default function App() {
           </div>
         </header>
 
-        {/* 2. ZONE CENTRALE DÉPLAÇABLE AVEC CARTE DE CONNEXION */}
+        {/* 2. ZONE CENTRALE DÉPLAÇABLE AVEC FORMULAIRE ACCESSIBLE À TOUS */}
         <div className="br-auth app-drag">
-          <form className="br-auth-card app-no-drag" onSubmit={handleLogin}>
+          <div className="br-auth-card app-no-drag">
             <div className="br-auth-header app-drag">
               <img src={focusIcon} alt="Logo" className="br-auth-logo" />
-              <span className="br-auth-title">Calendrier</span>
+              <div>
+                <h1 className="br-auth-main-title">Espace Connexion</h1>
+                <p className="br-auth-subtitle">Accédez à votre planning et vos tâches quotidiennes</p>
+              </div>
             </div>
-            <h2>ACCÈS AGENDA // BLUE RISING</h2>
-            {error && <div className="br-error">{error}</div>}
-            <input
-              type="password"
-              placeholder="CODE SECRET..."
-              value={pinInput}
-              onChange={(e) => setPinInput(e.target.value)}
-              autoFocus
-              className="app-no-drag"
-            />
-            <button type="submit" className="app-no-drag">DÉVERROUILLER</button>
-          </form>
+
+            {error && (
+              <div className="br-auth-alert-error" role="alert">
+                <span className="br-auth-alert-icon">⚠️</span>
+                <span>{error}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleLoginFormSubmit} className="br-auth-form">
+              <div className="br-auth-field">
+                <label htmlFor="auth-username" className="br-auth-label">
+                  Identifiant ou Profil
+                </label>
+                <div className="br-auth-input-wrapper">
+                  <span className="br-auth-input-icon">👤</span>
+                  <input
+                    id="auth-username"
+                    type="text"
+                    placeholder="Ex: Ethan, Arteus..."
+                    value={usernameInput}
+                    onChange={(e) => setUsernameInput(e.target.value)}
+                    autoComplete="username"
+                    className="br-auth-input app-no-drag"
+                  />
+                </div>
+              </div>
+
+              <div className="br-auth-field">
+                <label htmlFor="auth-password" className="br-auth-label">
+                  Mot de passe / Code d'accès
+                </label>
+                <div className="br-auth-input-wrapper">
+                  <span className="br-auth-input-icon">🔒</span>
+                  <input
+                    id="auth-password"
+                    type={showPassword ? 'text' : 'password'}
+                    placeholder="Entrez votre mot de passe..."
+                    value={passwordInput}
+                    onChange={(e) => setPasswordInput(e.target.value)}
+                    autoComplete="current-password"
+                    className="br-auth-input app-no-drag"
+                  />
+                  <button
+                    type="button"
+                    className="br-auth-toggle-pwd app-no-drag"
+                    onClick={() => setShowPassword((v) => !v)}
+                    title={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                    aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                  >
+                    {showPassword ? '👁️' : '👁️‍🗨️'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="br-auth-options app-no-drag">
+                <label className="br-auth-checkbox-label">
+                  <input
+                    type="checkbox"
+                    checked={rememberMe}
+                    onChange={(e) => setRememberMe(e.target.checked)}
+                    className="br-auth-checkbox"
+                  />
+                  <span>Rester connecté</span>
+                </label>
+              </div>
+
+              <button
+                type="submit"
+                className="br-auth-submit-btn app-no-drag"
+                disabled={isLoggingIn}
+              >
+                {isLoggingIn ? (
+                  <span className="br-auth-loading-text">
+                    <span className="br-auth-spinner" /> Connexion en cours...
+                  </span>
+                ) : (
+                  'SE CONNECTER'
+                )}
+              </button>
+            </form>
+
+            {/* Accès rapide en 1 clic pour tout type d'utilisateur ou présentation */}
+            <div className="br-auth-divider">
+              <span>OU ACCÈS RAPIDE DÉMO</span>
+            </div>
+
+            <div className="br-auth-quick-access">
+              <p className="br-auth-quick-hint">
+                Pour tester immédiatement sans saisir de code :
+              </p>
+              <div className="br-auth-quick-buttons">
+                <button
+                  type="button"
+                  className="br-auth-quick-btn app-no-drag"
+                  onClick={() => handleQuickLogin('Ethan', 'ethan')}
+                  title="Se connecter avec le compte Ethan"
+                >
+                  <span className="br-quick-badge">👤</span>
+                  <span>Compte Ethan</span>
+                </button>
+                <button
+                  type="button"
+                  className="br-auth-quick-btn app-no-drag"
+                  onClick={() => handleQuickLogin('Arteus', 'arteus')}
+                  title="Se connecter avec le compte Arteus"
+                >
+                  <span className="br-quick-badge">🛡️</span>
+                  <span>Compte Arteus</span>
+                </button>
+              </div>
+            </div>
+
+            <footer className="br-auth-footer">
+              <span>Synchronisation Cloud & Overlay Desktop</span>
+            </footer>
+          </div>
         </div>
       </div>
     );
@@ -591,8 +758,8 @@ export default function App() {
             </button>
           )}
 
-          <button type="button" className="br-btn-dark" onClick={handleLogout} title="Changer le token">
-            Déconnexion
+          <button type="button" className="br-btn-dark" onClick={handleLogout} title="Changer de compte">
+            {localStorage.getItem('agenda_username') ? `Déconnexion (${localStorage.getItem('agenda_username')})` : 'Déconnexion'}
           </button>
 
           {isElectron && (

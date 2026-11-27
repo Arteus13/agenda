@@ -442,10 +442,13 @@ textarea {
   color: #f4e7dd;
 }
 
-/* AUTH */
+/* ==========================================================
+   AUTH UNIVERSELLE & ACCESSIBLE (TOUT TYPE D'UTILISATEUR)
+   ========================================================== */
 .br-auth-overlay {
   display: flex;
   flex-direction: column;
+  min-height: 100vh;
   height: 100vh;
   background-color: #061b29;
 }
@@ -455,69 +458,294 @@ textarea {
   align-items: center;
   justify-content: center;
   flex: 1;
-  background-color: #050e17;
+  background: radial-gradient(circle at 50% 30%, #0d273a 0%, #050e17 75%);
   padding: 20px;
+  overflow-y: auto;
 }
 
 .br-auth-card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  width: 360px;
-  padding: 24px;
-  background-color: #061b29;
-  border: 1px solid #1f3545;
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+  gap: 16px;
+  width: 420px;
+  max-width: 100%;
+  padding: 28px 24px;
+  background-color: #071f30;
+  border: 1px solid #1f3f57;
+  border-radius: 8px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
 }
 
 .br-auth-header {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 14px;
   margin-bottom: 2px;
-  cursor: grab;
+  user-select: none;
 }
 
 .br-auth-logo {
-  width: 28px;
-  height: 28px;
+  width: 42px;
+  height: 42px;
   object-fit: contain;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.4));
 }
 
-.br-auth-title {
-  font-size: 16px;
+.br-auth-main-title {
+  font-size: 18px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   color: #f4e7dd;
+  margin: 0;
 }
 
-.br-auth-card h2 {
+.br-auth-subtitle {
+  font-size: 12px;
+  color: #a4b8c4;
+  margin: 2px 0 0 0;
+  line-height: 1.3;
+}
+
+.br-auth-alert-error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background-color: rgba(220, 38, 38, 0.15);
+  border: 1px solid #8e2b2b;
+  border-radius: 6px;
+  color: #ffc2c2;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.br-auth-alert-icon {
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.br-auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.br-auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.br-auth-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #d1dfeb;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.br-auth-input-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.br-auth-input-icon {
+  position: absolute;
+  left: 12px;
   font-size: 14px;
-  letter-spacing: 0.05em;
+  pointer-events: none;
+  opacity: 0.75;
 }
 
-.br-auth-card p {
-  font-size: 11px;
-  color: #cbb9a3;
-}
-
-.br-auth-card input {
-  height: 38px;
-  background-color: #040c14;
-  border: 1px solid #1c3242;
+.br-auth-input {
+  width: 100%;
+  height: 42px;
+  background-color: #04101c;
+  border: 1px solid #1a394f;
+  border-radius: 6px;
   color: #f4e7dd;
-  padding: 0 12px;
+  font-size: 14px;
+  padding: 0 40px 0 38px;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
   -webkit-app-region: no-drag;
 }
 
-.br-auth-card button {
-  height: 38px;
-  background-color: #253b3d;
+.br-auth-input:focus {
+  border-color: #3884b0;
+  box-shadow: 0 0 0 3px rgba(56, 132, 176, 0.25);
+  background-color: #051627;
+}
+
+.br-auth-toggle-pwd {
+  position: absolute;
+  right: 10px;
+  background: transparent;
   border: none;
+  color: #a4b8c4;
+  cursor: pointer;
+  font-size: 16px;
+  padding: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  -webkit-app-region: no-drag;
+}
+
+.br-auth-toggle-pwd:hover {
   color: #f4e7dd;
-  font-weight: 700;
+}
+
+.br-auth-options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #a4b8c4;
+  margin-top: -2px;
+}
+
+.br-auth-checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.br-auth-checkbox {
+  accent-color: #2b708d;
+  width: 15px;
+  height: 15px;
   cursor: pointer;
   -webkit-app-region: no-drag;
+}
+
+.br-auth-submit-btn {
+  height: 44px;
+  background: linear-gradient(180deg, #2b6a82 0%, #1a4d61 100%);
+  border: 1px solid #3d88a4;
+  border-radius: 6px;
+  color: #f4e7dd;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  -webkit-app-region: no-drag;
+}
+
+.br-auth-submit-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #34809e 0%, #205c75 100%);
+  border-color: #55a8c9;
+  box-shadow: 0 4px 16px rgba(43, 106, 130, 0.4);
+}
+
+.br-auth-submit-btn:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.br-auth-loading-text {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.br-auth-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(244, 231, 221, 0.3);
+  border-top-color: #f4e7dd;
+  border-radius: 50%;
+  animation: br-spin 0.8s linear infinite;
+}
+
+@keyframes br-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.br-auth-divider {
+  display: flex;
+  align-items: center;
+  text-align: center;
+  margin: 4px 0;
+  color: #5c798f;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  font-weight: 600;
+}
+
+.br-auth-divider::before,
+.br-auth-divider::after {
+  content: '';
+  flex: 1;
+  border-bottom: 1px solid #1a384e;
+}
+
+.br-auth-divider span {
+  padding: 0 10px;
+}
+
+.br-auth-quick-access {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.br-auth-quick-hint {
+  font-size: 11px;
+  color: #8da6b9;
+  text-align: center;
+}
+
+.br-auth-quick-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.br-auth-quick-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 38px;
+  background-color: #0a2133;
+  border: 1px solid #1b3d57;
+  border-radius: 6px;
+  color: #d8e5ee;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+  -webkit-app-region: no-drag;
+}
+
+.br-auth-quick-btn:hover {
+  background-color: #113450;
+  border-color: #3b749e;
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.br-quick-badge {
+  font-size: 14px;
+}
+
+.br-auth-footer {
+  text-align: center;
+  font-size: 11px;
+  color: #5b7588;
+  margin-top: 2px;
 }
 
 /* ==========================================================
