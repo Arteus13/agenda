@@ -141,6 +141,32 @@ function getDatabaseConnection() {
 }
 
 // ==========================================================
+// 0.A ENVOI DE NOTIFICATION PUSH MOBILE (REPLI PROXY)
+// ==========================================================
+if (isset($_GET['action']) && $_GET['action'] === 'send_push') {
+    $rawBody = file_get_contents('php://input');
+    $bodyData = json_decode($rawBody, true) ?? [];
+    $topic = trim($_GET['topic'] ?? $bodyData['topic'] ?? 'agenda-notifications-blue-rising');
+    $title = trim($_GET['title'] ?? $bodyData['title'] ?? 'Rappel Agenda');
+    $message = trim($bodyData['message'] ?? $_GET['message'] ?? 'Notification Agenda');
+
+    $cleanTopic = preg_replace('/[^a-zA-Z0-9_-]/', '', $topic);
+    $url = "https://ntfy.sh/" . urlencode($cleanTopic) . "?title=" . urlencode($title) . "&priority=high&tags=bell,calendar";
+
+    $ch = curl_init($url);
+    curl_setopt($ch, CURLOPT_POST, true);
+    curl_setopt($ch, CURLOPT_POSTFIELDS, $message);
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 6);
+    $res = curl_exec($ch);
+    $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    echo json_encode(['success' => ($code >= 200 && $code < 300), 'response' => $res]);
+    exit;
+}
+
+// ==========================================================
 // 0. INSCRIPTION PUBLIQUE (CRÉATION DE COMPTE)
 // ==========================================================
 if (isset($_GET['action']) && $_GET['action'] === 'register' && $method === 'POST') {

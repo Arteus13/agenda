@@ -246,6 +246,38 @@ export default function App() {
     };
   }, [isAuthenticated, token, tasks, phoneTopic]);
 
+  // Fonction robuste d'envoi de notification mobile (avec encodage sécurisé & fallback serveur)
+  const sendPhonePush = async (topic, notifTitle, messageText) => {
+    const cleanTopic = (topic || phoneTopic || 'agenda-notifications-blue-rising').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+    const safeTitle = encodeURIComponent(notifTitle || 'Rappel Agenda');
+    const safeMsg = messageText || 'Événement prévu dans votre agenda.';
+    const directUrl = `https://ntfy.sh/${cleanTopic}?title=${safeTitle}&priority=high&tags=alarm_clock,calendar`;
+
+    try {
+      // 1. Envoi direct via URL query parameters (évite les erreurs d'en-têtes HTTP non-ASCII du navigateur)
+      const res = await fetch(directUrl, {
+        method: 'POST',
+        body: safeMsg,
+      });
+      if (res.ok) return true;
+      throw new Error('Erreur statut HTTP ' + res.status);
+    } catch (directErr) {
+      // 2. Repli serveur : envoi via l'API PHP (aucun blocage réseau ou CORS possible)
+      try {
+        const sep = API_URL.includes('?') ? '&' : '?';
+        const proxyUrl = `${API_URL}${sep}action=send_push&topic=${cleanTopic}&title=${safeTitle}&_t=${Date.now()}`;
+        const proxyRes = await fetch(proxyUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: safeMsg }),
+        });
+        return proxyRes.ok;
+      } catch (proxyErr) {
+        throw new Error('Échec d’envoi de la notification');
+      }
+    }
+  };
+
   // --- SURVEILLANCE DES HORAIRES ET DÉCLENCHEMENT DES RAPPELS (PC & TÉLÉPHONE) ---
   const checkUpcomingAlarms = () => {
     if (!tasks || tasks.length === 0) return;
@@ -293,17 +325,12 @@ export default function App() {
             });
           }
 
-          // 2. Notification Téléphone (via Push instantané ntfy.sh)
-          const topicToUse = phoneTopic || 'agenda-notifications-blue-rising';
-          fetch(`https://ntfy.sh/${topicToUse}`, {
-            method: 'POST',
-            headers: {
-              'Title': notifTitle,
-              'Priority': 'high',
-              'Tags': 'alarm_clock,calendar',
-            },
-            body: `Votre tâche « ${t.title} » est prévue maintenant (${timeKey}).`,
-          }).catch(() => {});
+          // 2. Notification Téléphone (via Push instantané)
+          sendPhonePush(
+            phoneTopic,
+            `C'est l'heure : ${t.title}`,
+            `Votre tâche « ${t.title} » est prévue maintenant (${timeKey}).`
+          ).catch(() => {});
         }
       }
     });
@@ -335,15 +362,11 @@ export default function App() {
     setTestSentStatus('Envoi de l’alerte vers votre téléphone en cours...');
     try {
       const topicToUse = phoneTopic || 'agenda-notifications-blue-rising';
-      await fetch(`https://ntfy.sh/${topicToUse}`, {
-        method: 'POST',
-        headers: {
-          'Title': '🔔 Test Notification Téléphone',
-          'Priority': 'high',
-          'Tags': 'iphone,android,bell',
-        },
-        body: 'Super ! Votre téléphone est bien connecté à votre Agenda Blue Rising !',
-      });
+      await sendPhonePush(
+        topicToUse,
+        'Rappel Agenda Blue Rising',
+        'Super ! Votre téléphone est parfaitement connecté à votre Agenda !'
+      );
       setTestSentStatus('✅ Notification envoyée ! Regardez l’écran de votre téléphone.');
     } catch {
       setTestSentStatus('❌ Erreur lors de l’envoi. Vérifiez votre connexion Internet.');
