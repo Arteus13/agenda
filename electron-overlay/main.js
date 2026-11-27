@@ -1,10 +1,6 @@
-const { app, BrowserWindow, globalShortcut, ipcMain, Tray, Menu, Notification } = require('electron');
+const { app, BrowserWindow, globalShortcut, ipcMain, Tray, Menu, Notification, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
-
-try {
-    app.setAppUserModelId('Calendrier.BlueRising');
-} catch (e) {}
 
 // Empêche d'ouvrir deux instances en même temps et gère la réactivation
 const gotTheLock = app.requestSingleInstanceLock();
@@ -49,6 +45,12 @@ function createWindow() {
             backgroundThrottling: false, // Maintient les timers actifs en arrière-plan
         },
     });
+
+    if (fs.existsSync(iconPath)) {
+        try {
+            mainWindow.setIcon(iconPath);
+        } catch (e) {}
+    }
 
     // Charge le build React compilé s'il existe, sinon le serveur de dev Vite
     const builtIndex = path.join(__dirname, '..', 'frontend-react', 'dist', 'index.html');
