@@ -26,6 +26,8 @@ let tray = null;
 const iconPath = path.join(__dirname, 'focus_icon.ico');
 
 function createWindow() {
+    const appIcon = fs.existsSync(iconPath) ? nativeImage.createFromPath(iconPath) : null;
+
     mainWindow = new BrowserWindow({
         width: 860,
         height: 660,
@@ -34,7 +36,7 @@ function createWindow() {
         show: true,                 // Affiche la fenêtre à l'ouverture
         frame: false,               // Supprime la barre blanche Windows standard
         title: 'Calendrier',
-        icon: iconPath,             // Logo de la fenêtre et de la barre des tâches
+        icon: appIcon || iconPath,  // Logo de la fenêtre et de la barre des tâches
         backgroundColor: '#050e17', // Couleur de fond Blue Rising
         opacity: 0.96,              // Légère transparence façon overlay
         alwaysOnTop: isPinned,      // Reste au-dessus des autres fenêtres
@@ -46,9 +48,9 @@ function createWindow() {
         },
     });
 
-    if (fs.existsSync(iconPath)) {
+    if (appIcon && !appIcon.isEmpty()) {
         try {
-            mainWindow.setIcon(iconPath);
+            mainWindow.setIcon(appIcon);
         } catch (e) {}
     }
 
@@ -145,7 +147,8 @@ app.whenReady().then(() => {
     // Icône dans la zone de notification Windows (System Tray)
     if (fs.existsSync(iconPath)) {
         try {
-            tray = new Tray(iconPath);
+            const trayIcon = nativeImage.createFromPath(iconPath);
+            tray = new Tray(trayIcon);
             const contextMenu = Menu.buildFromTemplate([
                 { label: 'Calendrier (AltGr + =)', click: toggleOverlay },
                 { type: 'separator' },

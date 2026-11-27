@@ -21,7 +21,14 @@ ping 127.0.0.1 -n 2 >nul
 
 echo.
 echo ========================================================
-echo  3. Demarrage de l'Overlay Electron...
+echo  3. Application permanente de l'icone Blue Rising...
+echo ========================================================
+"%~dp0electron-overlay\node_modules\electron-winstaller\vendor\rcedit.exe" "%~dp0electron-overlay\node_modules\electron\dist\electron.exe" --set-icon "%~dp0electron-overlay\focus_icon.ico" >nul 2>&1
+ie4uinit.exe -show >nul 2>&1
+
+echo.
+echo ========================================================
+echo  4. Demarrage de l'Overlay Electron...
 echo ========================================================
 set ELECTRON_RUN_AS_NODE=
 cd /d "%~dp0electron-overlay"
