@@ -61,10 +61,14 @@ function createWindow() {
         }
     });
 
-    // Appuyer sur Échap masque l'overlay instantanément
+    // Appuyer sur Échap masque l'overlay, F5 ou Ctrl+R recharge, Ctrl+Shift+I ouvre l'inspecteur
     mainWindow.webContents.on('before-input-event', (event, input) => {
         if (input.key === 'Escape') {
             mainWindow.hide();
+        } else if (input.key === 'F5' || ((input.control || input.meta) && input.key.toLowerCase() === 'r')) {
+            mainWindow.reload();
+        } else if ((input.control || input.meta) && input.shift && input.key.toLowerCase() === 'i') {
+            mainWindow.webContents.toggleDevTools();
         }
     });
 

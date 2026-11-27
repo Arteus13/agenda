@@ -4,7 +4,7 @@
   "description": "Overlay Windows Blue Rising",
   "main": "main.js",
   "scripts": {
-    "start": "electron ."
+    "start": "cmd /c \"set ELECTRON_RUN_AS_NODE= && electron .\""
   },
   "devDependencies": {
     "electron": "^33.0.0",
