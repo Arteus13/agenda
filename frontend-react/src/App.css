@@ -1117,3 +1117,132 @@ textarea {
     box-sizing: border-box;
   }
 }
+
+/* ==========================================================
+   MODALE DES NOTIFICATIONS WINDOWS & MOBILE
+   ========================================================== */
+.br-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(5, 14, 23, 0.82);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+  padding: 16px;
+  -webkit-app-region: no-drag;
+}
+
+.br-modal-card {
+  width: 540px;
+  max-width: 100%;
+  max-height: 88vh;
+  overflow-y: auto;
+  background-color: #071f30;
+  border: 1px solid #1f3f57;
+  border-radius: 8px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.br-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #1a394e;
+  padding-bottom: 10px;
+}
+
+.br-modal-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #f4e7dd;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.br-modal-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background-color: #051624;
+  border: 1px solid #163246;
+  border-radius: 6px;
+  padding: 12px 14px;
+}
+
+.br-modal-section-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #d8e5ee;
+  letter-spacing: 0.04em;
+}
+
+.br-modal-desc {
+  font-size: 12px;
+  color: #9cb1c0;
+  line-height: 1.4;
+}
+
+.br-modal-steps {
+  font-size: 12px;
+  color: #9cb1c0;
+  line-height: 1.5;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.br-modal-steps a {
+  color: #55b2e6;
+}
+
+.br-modal-input-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.br-modal-input {
+  flex: 1;
+  height: 36px;
+  background-color: #040e18;
+  border: 1px solid #1a384e;
+  border-radius: 4px;
+  color: #f4e7dd;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+.br-modal-code {
+  font-family: monospace;
+  font-size: 11px;
+  background-color: #040d16;
+  border: 1px solid #142c3d;
+  padding: 6px 10px;
+  border-radius: 4px;
+  color: #7bc5ee;
+  word-break: break-all;
+}
+
+.br-modal-status {
+  padding: 8px 12px;
+  border-radius: 4px;
+  background-color: rgba(56, 132, 176, 0.15);
+  border: 1px solid #235878;
+  color: #8cd3f8;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.br-btn-notif {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

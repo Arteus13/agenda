@@ -1,6 +1,10 @@
-const { app, BrowserWindow, globalShortcut, ipcMain, Tray, Menu } = require('electron');
+const { app, BrowserWindow, globalShortcut, ipcMain, Tray, Menu, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
+
+try {
+    app.setAppUserModelId('Calendrier.BlueRising');
+} catch (e) {}
 
 // Empêche d'ouvrir deux instances en même temps et gère la réactivation
 const gotTheLock = app.requestSingleInstanceLock();
@@ -42,6 +46,7 @@ function createWindow() {
             preload: path.join(__dirname, 'preload.js'),
             contextIsolation: true,
             nodeIntegration: false,
+            backgroundThrottling: false, // Maintient les timers actifs en arrière-plan
         },
     });
 
@@ -108,6 +113,28 @@ ipcMain.handle('get-pin', () => {
 
 ipcMain.on('hide-window', () => {
     if (mainWindow) mainWindow.hide();
+});
+
+ipcMain.on('show-notification', (event, data) => {
+    try {
+        if (Notification.isSupported()) {
+            const notif = new Notification({
+                title: data.title || 'Mon Agenda',
+                body: data.body || '',
+                icon: iconPath,
+                silent: false,
+            });
+            notif.on('click', () => {
+                if (mainWindow) {
+                    if (!mainWindow.isVisible()) mainWindow.show();
+                    mainWindow.focus();
+                }
+            });
+            notif.show();
+        }
+    } catch (err) {
+        console.error('Erreur notification Electron:', err);
+    }
 });
 
 app.whenReady().then(() => {

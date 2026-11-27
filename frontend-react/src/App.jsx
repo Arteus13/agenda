@@ -96,6 +96,15 @@ function CheckCircleIcon({ size = 16, className = '' }) {
   );
 }
 
+function BellIcon({ size = 16, className = '' }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+    </svg>
+  );
+}
+
 export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem('agenda_token') || sessionStorage.getItem('agenda_token') || '');
   const [usernameInput, setUsernameInput] = useState(() => localStorage.getItem('agenda_username') || '');
@@ -125,6 +134,28 @@ export default function App() {
   const [viewYear, setViewYear] = useState(() => new Date().getFullYear());
   const [viewMonth, setViewMonth] = useState(() => new Date().getMonth());
   const [calendarOpen, setCalendarOpen] = useState(true);
+
+  // États Notifications & Rappels automatiques (Windows & Téléphone)
+  const [notifModalOpen, setNotifModalOpen] = useState(false);
+  const [phoneTopic, setPhoneTopic] = useState(() => {
+    return localStorage.getItem('agenda_phone_topic') ||
+      `agenda-${(localStorage.getItem('agenda_username') || 'perso').toLowerCase().replace(/[^a-z0-9]/g, '') || 'focus'}`;
+  });
+  const [testSentStatus, setTestSentStatus] = useState('');
+  const notifiedAlarmsRef = useRef(new Set());
+
+  // Récupère les alarmes déjà émises pour éviter tout doublon
+  useEffect(() => {
+    try {
+      const stored = sessionStorage.getItem('agenda_notified_alarms');
+      if (stored) {
+        const arr = JSON.parse(stored);
+        if (Array.isArray(arr)) {
+          notifiedAlarmsRef.current = new Set(arr);
+        }
+      }
+    } catch {}
+  }, []);
 
   // Fonction de réinitialisation vers la date du jour actuelle
   const resetToToday = (dateObj = new Date()) => {
@@ -189,7 +220,7 @@ export default function App() {
     window.addEventListener('focus', handleFocus);
     document.addEventListener('visibilitychange', handleVisibility);
 
-    // 4. Synchronisation silencieuse et détection automatique du passage à minuit (2.5s)
+    // 4. Synchronisation silencieuse, détection passage à minuit et vérification des alarmes (2.5s)
     const interval = setInterval(() => {
       const now = new Date();
       const currentIso = toIsoDate(now);
@@ -204,6 +235,7 @@ export default function App() {
       });
 
       fetchTasks(undefined, true);
+      checkUpcomingAlarms();
     }, 2500);
 
     return () => {
@@ -212,7 +244,117 @@ export default function App() {
       document.removeEventListener('visibilitychange', handleVisibility);
       clearInterval(interval);
     };
-  }, [isAuthenticated, token]);
+  }, [isAuthenticated, token, tasks, phoneTopic]);
+
+  // --- SURVEILLANCE DES HORAIRES ET DÉCLENCHEMENT DES RAPPELS (PC & TÉLÉPHONE) ---
+  const checkUpcomingAlarms = () => {
+    if (!tasks || tasks.length === 0) return;
+
+    const now = new Date();
+    const currentIso = toIsoDate(now);
+    const nowHours = now.getHours();
+    const nowMinutes = now.getMinutes();
+    const nowTotalMins = nowHours * 60 + nowMinutes;
+
+    tasks.forEach((t) => {
+      const taskDate = t.due_date || t.scheduled_date;
+      if (taskDate !== currentIso || !t.start_time || Number(t.is_done) === 1) {
+        return;
+      }
+
+      const [th, tm] = t.start_time.split(':').map(Number);
+      const taskTotalMins = th * 60 + tm;
+
+      const diffMins = nowTotalMins - taskTotalMins;
+      // Se déclenche à l'heure prévue (entre 0 et 2 minutes de tolérance)
+      if (diffMins >= 0 && diffMins <= 2) {
+        const timeKey = t.start_time.slice(0, 5);
+        const alarmKey = `${currentIso}_${t.id}_${timeKey}`;
+
+        if (!notifiedAlarmsRef.current.has(alarmKey)) {
+          notifiedAlarmsRef.current.add(alarmKey);
+          try {
+            sessionStorage.setItem('agenda_notified_alarms', JSON.stringify([...notifiedAlarmsRef.current]));
+          } catch {}
+
+          const notifTitle = `⏰ C'est l'heure : ${t.title}`;
+          const notifBody = `Rappel prévu pour ${timeKey} aujourd'hui.`;
+
+          // 1. Notification Windows Native (sur votre PC)
+          if (window.electronAPI?.showNotification) {
+            window.electronAPI.showNotification({
+              title: notifTitle,
+              body: notifBody,
+            });
+          } else if ('Notification' in window && Notification.permission === 'granted') {
+            new Notification(notifTitle, {
+              body: notifBody,
+              icon: focusIcon,
+            });
+          }
+
+          // 2. Notification Téléphone (via Push instantané ntfy.sh)
+          const topicToUse = phoneTopic || 'agenda-notifications-blue-rising';
+          fetch(`https://ntfy.sh/${topicToUse}`, {
+            method: 'POST',
+            headers: {
+              'Title': notifTitle,
+              'Priority': 'high',
+              'Tags': 'alarm_clock,calendar',
+            },
+            body: `Votre tâche « ${t.title} » est prévue maintenant (${timeKey}).`,
+          }).catch(() => {});
+        }
+      }
+    });
+  };
+
+  const handleTestWindowsNotification = () => {
+    if (window.electronAPI?.showNotification) {
+      window.electronAPI.showNotification({
+        title: '🔔 Test Notification Windows',
+        body: 'Parfait ! Vos alertes Windows de l’agenda fonctionnent parfaitement.',
+      });
+      setTestSentStatus('✅ Notification Windows envoyée sur votre écran !');
+    } else if ('Notification' in window) {
+      Notification.requestPermission().then((perm) => {
+        if (perm === 'granted') {
+          new Notification('🔔 Test Notification', {
+            body: 'Parfait ! Les alertes fonctionnent sur votre navigateur.',
+            icon: focusIcon,
+          });
+          setTestSentStatus('✅ Notification envoyée !');
+        } else {
+          setTestSentStatus('⚠️ Veuillez autoriser les notifications dans votre navigateur.');
+        }
+      });
+    }
+  };
+
+  const handleTestPhoneNotification = async () => {
+    setTestSentStatus('Envoi de l’alerte vers votre téléphone en cours...');
+    try {
+      const topicToUse = phoneTopic || 'agenda-notifications-blue-rising';
+      await fetch(`https://ntfy.sh/${topicToUse}`, {
+        method: 'POST',
+        headers: {
+          'Title': '🔔 Test Notification Téléphone',
+          'Priority': 'high',
+          'Tags': 'iphone,android,bell',
+        },
+        body: 'Super ! Votre téléphone est bien connecté à votre Agenda Blue Rising !',
+      });
+      setTestSentStatus('✅ Notification envoyée ! Regardez l’écran de votre téléphone.');
+    } catch {
+      setTestSentStatus('❌ Erreur lors de l’envoi. Vérifiez votre connexion Internet.');
+    }
+  };
+
+  const handleSavePhoneTopic = (newTopic) => {
+    const clean = newTopic.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+    setPhoneTopic(clean);
+    localStorage.setItem('agenda_phone_topic', clean);
+  };
 
   const handleTogglePin = async () => {
     if (!window.electronAPI?.togglePin) return;
@@ -1013,6 +1155,19 @@ export default function App() {
             {calendarOpen ? 'MASQUER MOIS' : 'AFFICHER MOIS'}
           </button>
 
+          <button
+            type="button"
+            className="br-btn-dark br-btn-notif"
+            onClick={() => {
+              setNotifModalOpen(true);
+              setTestSentStatus('');
+            }}
+            title="Gérer les notifications Windows & Mobile"
+          >
+            <BellIcon size={14} />
+            <span>NOTIFS</span>
+          </button>
+
           {isElectron && (
             <button
               type="button"
@@ -1173,6 +1328,113 @@ export default function App() {
           </div>
         )}
       </main>
+
+      {/* 4. MODALE DES NOTIFICATIONS WINDOWS & MOBILE */}
+      {notifModalOpen && (
+        <div className="br-modal-overlay" onClick={() => setNotifModalOpen(false)}>
+          <div className="br-modal-card app-no-drag" onClick={(e) => e.stopPropagation()}>
+            <div className="br-modal-header">
+              <div className="br-modal-title">
+                <BellIcon size={18} />
+                <span>Rappels & Notifications (PC & Téléphone)</span>
+              </div>
+              <button
+                type="button"
+                className="br-btn-close"
+                onClick={() => setNotifModalOpen(false)}
+                title="Fermer"
+              >
+                ✕
+              </button>
+            </div>
+
+            {testSentStatus && (
+              <div className="br-modal-status">
+                {testSentStatus}
+              </div>
+            )}
+
+            {/* Section 1 : Notification Windows */}
+            <div className="br-modal-section">
+              <div className="br-modal-section-title">
+                <span>💻 1. Notification sur votre PC (Windows)</span>
+              </div>
+              <p className="br-modal-desc">
+                Dès que votre PC est allumé et que l'heure d'une tâche arrive, l'Overlay Windows vous envoie automatiquement une alerte avec son et bannière en bas à droite.
+              </p>
+              <button
+                type="button"
+                className="br-btn-dark"
+                onClick={handleTestWindowsNotification}
+                style={{ alignSelf: 'flex-start', padding: '6px 14px' }}
+              >
+                🔔 Tester la notification Windows
+              </button>
+            </div>
+
+            {/* Section 2 : Notification Téléphone */}
+            <div className="br-modal-section">
+              <div className="br-modal-section-title">
+                <span>📱 2. Notification sur votre Téléphone (Même si PC éteint)</span>
+              </div>
+              <p className="br-modal-desc">
+                Pour recevoir l'alerte sur votre iPhone ou Android à l'heure exacte :
+              </p>
+              <ol className="br-modal-steps">
+                <li>
+                  Sur votre smartphone, installez l'application gratuite <strong>ntfy</strong> (sur <a href="https://apps.apple.com/app/ntfy/id1625396347" target="_blank" rel="noreferrer">App Store iOS</a> ou <a href="https://play.google.com/store/apps/details?id=io.heckel.ntfy" target="_blank" rel="noreferrer">Google Play</a>) ou ouvrez le lien dans votre navigateur.
+                </li>
+                <li>
+                  Abonnez-vous à votre canal personnel ci-dessous :
+                </li>
+              </ol>
+
+              <div className="br-modal-input-row">
+                <input
+                  type="text"
+                  className="br-modal-input"
+                  value={phoneTopic}
+                  onChange={(e) => handleSavePhoneTopic(e.target.value)}
+                  placeholder="Nom de votre canal (ex: agenda-ethan)"
+                />
+                <a
+                  href={`https://ntfy.sh/${phoneTopic}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="br-btn-canard"
+                  style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', padding: '0 12px', fontSize: '12px', height: '36px' }}
+                >
+                  Ouvrir le canal
+                </a>
+              </div>
+
+              <div style={{ display: 'flex', gap: '10px', marginTop: '6px' }}>
+                <button
+                  type="button"
+                  className="br-btn-canard"
+                  onClick={handleTestPhoneNotification}
+                  style={{ padding: '8px 14px', fontWeight: 'bold' }}
+                >
+                  📲 Tester la notification sur mon téléphone
+                </button>
+              </div>
+            </div>
+
+            {/* Section 3 : Automatisation Cloud quand le PC est éteint */}
+            <div className="br-modal-section">
+              <div className="br-modal-section-title">
+                <span>☁️ 3. Fonctionnement 24h/24 quand le PC est éteint</span>
+              </div>
+              <p className="br-modal-desc">
+                Le script cloud tourne sur le serveur Hostinger. Si votre PC est éteint, votre téléphone recevra quand même l'alerte. URL du Cron :
+              </p>
+              <code className="br-modal-code">
+                {`https://sioslam.com/27_PHILI/agenda/backend-php/api/cron-notifications.php?topic=${phoneTopic}`}
+              </code>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
